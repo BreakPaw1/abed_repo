@@ -38,7 +38,7 @@ KB.route('/', async () => {
       <p class="lead">KOMBINARA adalah media pembelajaran digital Kombinatorika berbasis <b>Problem Based Learning</b> untuk kelas XII. Kamu menyelidiki masalah nyata bersama kelompok, menemukan sendiri cara menghitung permutasi dan kombinasi, lalu mempertanggungjawabkan penalaranmu.</p>
       <div class="row mt"><a class="btn" data-link href="${go}">${icon('play')} Mulai Belajar</a><a class="btn ghost" href="#fitur">Jelajahi Pembelajaran</a></div></div>
       ${heroArt()}</section>
-    <section class="feat" id="fitur"><h2>Belajar dengan bernalar, bukan menghafal rumus</h2><p class="muted" style="max-width:70ch">Setiap pertemuan mengikuti lima fase PBL: orientasi masalah, organisasi belajar, penyelidikan, penyajian hasil, serta analisis dan evaluasi.</p>
+    <section class="feat" id="fitur"><h2>Belajar dengan bernalar, bukan menghafal rumus</h2><p class="muted" style="max-width:70ch">Setiap pertemuan dipandu guru langkah demi langkah: kamu menyelidiki masalah bersama kelompok, menyajikan hasilnya, lalu merefleksikan pemahamanmu.</p>
       <div class="grid g3 mt">${[
         ['bulb', '#DDF3EC', '#227a70', 'Masalah kontekstual', 'Mulai dari "Siapa Jadi Pengurus Kelas?" dan "Siapa yang Diutus ke Rapat OSIS?" — dugaan dulu, hitung kemudian.'],
         ['puzzle', '#DCEBFA', '#1e4f7a', 'Eksplorasi interaktif', 'Simulator susunan, diagram pohon, tabel pengelompokan, dan uji tukar untuk melihat pola sebelum rumus.'],

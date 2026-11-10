@@ -25,6 +25,7 @@ KB.toast = (msg, err) => {
 };
 KB.math = el => { if (window.renderMathInElement && el) renderMathInElement(el, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false }); };
 KB.fmtTime = s => s ? new Date(s.replace(' ', 'T')).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+KB.onCleanup = fn => { const prev = KB.cleanup; KB.cleanup = () => { try { fn(); } finally { prev && prev(); } }; };
 KB.poll = (fn, ms = 5000) => { const id = setInterval(() => { if (!document.hidden) fn(); }, ms); KB.polls.push(id); };
 
 /* ── ikon (garis, 24px) ── */
@@ -44,7 +45,14 @@ const P = {
   play: 'M7 4l13 8-13 8z', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', down: 'M12 4v12M6 10l6 6 6-6M4 20h16',
   puzzle: 'M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z',
   tree: 'M12 3v6M12 9l-6 6M12 9l6 6M6 15v4M18 15v4M12 9v10', clock: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
-  camera: 'M4 7h4l2-3h4l2 3h4v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', msg: 'M4 5h16v11H8l-4 4z', target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01'
+  camera: 'M4 7h4l2-3h4l2 3h4v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', msg: 'M4 5h16v11H8l-4 4z', target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01',
+  rocket: 'M12 3c3 2 5 5 5 9l-2 3H9l-2-3c0-4 2-7 5-9zM9 15l-3 3 1 3 3-2M15 15l3 3-1 3-3-2M12 11h.01',
+  hourglass: 'M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9',
+  sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  ff: 'M5 5l8 7-8 7zM13 5l8 7-8 7z', pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
+  unlock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 7.5-1.5', rotate: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5',
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'
 };
 KB.icon = (n, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n] || ''}"/></svg>`;
 KB.logo = (s = 34) => `<svg width="${s}" height="${s}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#21404f"/><path d="M10 11L22 11L16 22Z" fill="none" stroke="#fff" stroke-width="1.4" opacity=".8"/><circle cx="10" cy="11" r="3.4" fill="#2C9B8F"/><circle cx="22" cy="11" r="3.4" fill="#F4C95D"/><circle cx="16" cy="22" r="3.4" fill="#F18B78"/></svg>`;

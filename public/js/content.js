@@ -9,16 +9,6 @@ window.INDIKATOR = {
   5: 'Menarik kesimpulan atau melakukan generalisasi'
 };
 
-window.PHASES = [
-  { key: 'pendahuluan', no: 0, label: 'Pendahuluan', short: 'Pendahuluan', minutes: 10 },
-  { key: 'orientasi', no: 1, label: 'Fase 1 · Orientasi pada Masalah', short: 'Orientasi', minutes: 6 },
-  { key: 'organisasi', no: 2, label: 'Fase 2 · Mengorganisasi Belajar', short: 'Organisasi', minutes: 4 },
-  { key: 'investigasi', no: 3, label: 'Fase 3 · Penyelidikan Kelompok', short: 'Investigasi', minutes: 30 },
-  { key: 'presentasi', no: 4, label: 'Fase 4 · Menyajikan Hasil Karya', short: 'Presentasi', minutes: 12 },
-  { key: 'evaluasi', no: 5, label: 'Fase 5 · Analisis & Evaluasi', short: 'Evaluasi', minutes: 20 },
-  { key: 'penutup', no: 6, label: 'Penutup', short: 'Penutup', minutes: 8 }
-];
-
 window.CONTENT = {
   1: {
     title: 'Permutasi',
@@ -34,51 +24,53 @@ window.CONTENT = {
       ['TP 1.4', 'Memeriksa kesahihan klaim tentang banyak susunan dan memperbaiki kekeliruannya.']
     ],
     manfaat: 'Dasar untuk menghitung peluang dan mengambil keputusan yang adil. Rumus akan ditemukan sendiri oleh kelompok.',
+    pendahuluan: {
+      salam: 'Selamat datang di kelas Matematika! Semoga kamu siap belajar dengan semangat. Hari ini kita belajar bersama dengan bernalar, berdiskusi, dan saling membantu dalam kelompok.',
+      apersepsi: 'Dalam kehidupan sehari-hari kita sering menghitung banyak kemungkinan, misalnya banyak pasangan baju dan celana atau banyak rute dari rumah ke sekolah. Cara menghitung seperti itu memakai aturan perkalian, dan itulah bekal yang akan kita pakai hari ini.',
+      kehidupan: 'Banyak keputusan sehari-hari melibatkan urutan: memilih pengurus kelas dengan jabatan yang berbeda, menentukan juara lomba, atau menyusun kode PIN. Pada kejadian seperti ini, siapa yang berada di posisi mana ikut menentukan hasilnya.',
+      motivasi: 'Kamu tidak perlu menghafal rumus lebih dulu. Mulailah dari menduga, mencoba kasus kecil, dan mencari pola. Rumusnya akan kamu temukan sendiri bersama kelompokmu. Setiap dugaan, benar maupun keliru, adalah bagian dari belajar.',
+      pengantar: 'Hari ini kita mempelajari permutasi, yaitu cara menghitung banyak susunan objek ketika urutan diperhatikan. Aturan perkalian dan faktorial akan menjadi alat bantu kita.'
+    },
     pemantik: [
       'Jika Ani menjadi Ketua dan Budi menjadi Wakil, apakah susunan itu sama dengan Budi Ketua dan Ani Wakil?',
       'Dari 5 calon dan 3 jabatan, menurutmu banyak susunan pengurus lebih dekat ke 15, 60, atau 125? Mengapa?',
       'Mengapa banyak pilihan untuk Wakil Ketua lebih sedikit daripada banyak pilihan untuk Ketua?'
     ],
-    diagnostik: [
-      'Andi punya 3 kemeja dan 4 celana. Berapa banyak pasangan kemeja–celana yang dapat ia pakai?',
-      'Hitunglah $5!$ dan sederhanakan $\\frac{7!}{4!}$.',
-      'Dalam pemilihan Ketua dan Wakil, apakah "Ani Ketua, Budi Wakil" sama dengan "Budi Ketua, Ani Wakil"? Jelaskan.'
-    ],
     /* Langkah 1–2 : dikerjakan individu (Fase 1), lalu kelompok menyepakati (Fase 2) */
     orientasi: [
-      { step: 1, title: 'Langkah 1 — Memahami masalah', phase: 'Fase 1 · 3 menit', items: [
+      { step: 1, title: 'Langkah 1 — Memahami masalah', items: [
         { id: '1.1', type: 'text', q: 'Apa saja yang kamu ketahui dari cerita?', ind: 1 },
         { id: '1.2', type: 'text', q: 'Apa yang ditanyakan wali kelas?', ind: 1 },
         { id: '1.3', type: 'text', ind: 1, q: 'Perhatikan dua susunan berikut. Apakah susunan A dan B sama atau berbeda? Mengapa?',
           show: { cols: ['', 'Ketua', 'Wakil', 'Sekretaris'], rows: [['Susunan A', 'Ani', 'Budi', 'Cici'], ['Susunan B', 'Budi', 'Ani', 'Cici']] } }
       ]},
-      { step: 2, title: 'Langkah 2 — Menduga', phase: 'Fase 1 · 3 menit', items: [
+      { step: 2, title: 'Langkah 2 — Menduga', items: [
         { id: '2.1', type: 'choice', ind: 2, q: 'Menurutmu, jawaban Dimas (15) benar, terlalu sedikit, atau terlalu banyak? Tulis alasanmu sebelum menghitung apa pun.',
           options: ['Benar', 'Terlalu sedikit', 'Terlalu banyak'] }
       ]}
     ],
     investigasi: [
-      { step: 3, title: 'Langkah 3 — Coba yang kecil dulu', phase: 'Fase 3 · 8 menit', minutes: 8,
+      { step: 3, title: 'Langkah 3 — Coba yang kecil dulu',
         intro: 'Misalkan calonnya hanya 3 orang (Ani, Budi, Cici), tetapi jabatannya tetap 3 (Ketua, Wakil, Sekretaris).',
         items: [
           { id: '3.1', type: 'table', ind: 1, q: 'Tulis semua susunan yang mungkin. Tips: tentukan Ketua terlebih dahulu, lalu Wakil.',
             cols: ['No', 'Ketua', 'Wakil', 'Sekretaris'], rows: 8, note: 'Catatan: baris yang disediakan boleh tidak terisi semua.' },
           { id: '3.2', type: 'text', ind: 1, q: 'Ada berapa susunan? Bagaimana kalian yakin tidak ada yang terlewat atau dobel?' }
         ], tool: 'arrange' },
-      { step: 4, title: 'Langkah 4 — Cari polanya', phase: 'Fase 3 · 8 menit', minutes: 8,
+      { step: 4, title: 'Langkah 4 — Cari polanya',
         items: [
           { id: '4.1', type: 'text', ind: 1, q: 'Lihat tabelmu. Ketua dapat dipilih dari __ orang. Setelah Ketua terpilih, Wakil dapat dipilih dari __ orang. Lalu Sekretaris dari __ orang. Tulis sebagai perkalian: __ × __ × __ = ___. Apakah hasilnya sama dengan banyak baris di tabelmu?' },
           { id: '4.2', type: 'slots', ind: 1, q: 'Sekarang kembali ke masalah asli (5 calon, 3 jabatan). Isi banyak pilihan pada setiap kotak.',
             slots: ['Ketua', 'Wakil', 'Sekretaris'], after: 'Banyak susunan = __ × __ × __ = __' }
         ], tool: 'tree' },
-      { step: 5, title: 'Langkah 5 — Jelaskan alasanmu', phase: 'Fase 3 · 8 menit', minutes: 8,
+      { step: 5, title: 'Langkah 5 — Jelaskan alasanmu',
         items: [
           { id: '5.1', type: 'text', ind: 3, q: 'Mengapa angka di kotak makin kecil? Mengapa kotak Sekretaris pada masalah asli berisi 3, bukan 1 seperti pada Langkah 3?' },
           { id: '5.2', type: 'text', ind: 3, q: 'Bu Guru menghitung dengan cara lain: $\\frac{5!}{2!}$. Hitunglah. Apakah hasilnya sama dengan jawabanmu di 4.2? Angka 2 pada $2!$ menunjukkan siapa?' },
           { id: '5.3', type: 'text', ind: 4, q: 'Dimas menjawab 15. Jelaskan kepada Dimas letak kesalahannya. Petunjuk: coba cara Dimas pada kasus kecil di Langkah 3.' },
           { id: '5.4', type: 'text', ind: 2, q: 'Lihat dugaanmu di Langkah 2. Apakah dugaanmu tepat? Apa yang membuatmu yakin?' }
         ], tool: 'factorial' },
-      { step: 6, title: 'Langkah 6 — Simpulkan', phase: 'Fase 3 · 6 menit', minutes: 6,
+      { step: 6, title: 'Langkah 6 — Simpulkan',
         items: [
           { id: '6.1', type: 'table', ind: 5, q: 'Lengkapi tabel berikut.', cols: ['Banyak calon', 'Banyak jabatan', 'Perkalian', 'Banyak susunan'],
             fixed: [['3', '3', '3 × 2 × 1', '6'], ['4', '2', '', ''], ['5', '3', '', ''], ['6', '2', '', ''], ['n', 'r', '', '']], fixedCols: 2 },
@@ -100,7 +92,7 @@ window.CONTENT = {
     ],
     kesimpulanQ: 'Kapan urutan berpengaruh, dan bagaimana cara menghitung banyak susunannya?',
     individu: {
-      code: 'I1', title: 'Juara Lomba Lari', minutes: 10,
+      code: 'I1', title: 'Juara Lomba Lari',
       context: 'Lomba lari antarkelas diikuti 6 siswa. Ada hadiah untuk Juara 1, Juara 2, dan Juara 3.',
       items: [
         { id: '1', verb: 'Sajikan', ind: 1, q: 'Gambar tiga kotak untuk Juara 1, 2, dan 3. Isi banyak pilihan pada setiap kotak. Ada berapa susunan juara yang mungkin?', slots: ['Juara 1', 'Juara 2', 'Juara 3'] },
@@ -141,48 +133,50 @@ window.CONTENT = {
       ['TP 2.4', 'Menduga lalu menggeneralisasi bahwa $C(n,r) = C(n,n-r)$.']
     ],
     manfaat: 'Memilih cara hitung yang tepat sebelum menghitung peluang.',
+    pendahuluan: {
+      salam: 'Selamat datang kembali di kelas Matematika! Semoga kamu siap melanjutkan belajar bersama kelompokmu dengan semangat yang sama seperti pertemuan lalu.',
+      apersepsi: 'Pertemuan lalu kita belajar permutasi, yaitu menghitung banyak susunan ketika urutan atau jabatan diperhatikan, dengan bantuan aturan perkalian dan faktorial.',
+      kehidupan: 'Tidak semua pemilihan memperhatikan urutan. Mengirim perwakilan ke sebuah rapat, memilih menu makan siang, atau menentukan anggota tim piket hanya menanyakan siapa yang terpilih, bukan siapa yang berada di posisi mana.',
+      motivasi: 'Kemampuan memilih cara hitung yang tepat akan membantumu menghitung peluang dan mengambil keputusan dengan yakin. Seperti pertemuan lalu, rumusnya akan kamu temukan sendiri bersama kelompokmu.',
+      pengantar: 'Hari ini kita mempelajari kombinasi, yaitu cara menghitung banyak pilihan ketika urutan tidak diperhatikan, serta hubungannya dengan permutasi.'
+    },
     pemantik: [
       'Apakah utusan {Ani, Budi, Cici} berbeda dengan utusan {Cici, Ani, Budi}?',
       'Jika ada 60 susunan Ketua–Wakil–Sekretaris dari 5 calon, apakah juga ada 60 kemungkinan utusan tiga orang tanpa jabatan? Lebih banyak atau lebih sedikit?',
       'Apakah memilih 3 orang yang berangkat sama banyak caranya dengan memilih 2 orang yang tinggal?'
     ],
-    diagnostik: [
-      'Tentukan $P(5,2)$ dan jelaskan arti setiap faktornya.',
-      'Sederhanakan $\\frac{6 \\times 5 \\times 4}{3 \\times 2 \\times 1}$.',
-      'Apakah memilih Ketua dan Wakil dari 5 orang sama dengan memilih 2 perwakilan dari 5 orang? Jelaskan.'
-    ],
     orientasi: [
-      { step: 1, title: 'Langkah 1 — Memahami masalah', phase: 'Fase 1 · 3 menit', items: [
+      { step: 1, title: 'Langkah 1 — Memahami masalah', items: [
         { id: '1.1', type: 'text', ind: 1, q: 'Apa yang diketahui, dan apa yang ditanyakan?' },
         { id: '1.2', type: 'text', ind: 1, q: 'Apakah utusan "Ani, Budi, Cici" sama dengan utusan "Cici, Ani, Budi"? Apa bedanya dengan pemilihan pengurus minggu lalu?' }
       ]},
-      { step: 2, title: 'Langkah 2 — Menduga', phase: 'Fase 1 · 3 menit', items: [
+      { step: 2, title: 'Langkah 2 — Menduga', items: [
         { id: '2.1', type: 'choice', ind: 2, q: 'Menurutmu, banyak kemungkinan utusan tepat 60, lebih dari 60, atau kurang dari 60? Tulis alasanmu sebelum menghitung.',
           options: ['Tepat 60', 'Lebih dari 60', 'Kurang dari 60'] }
       ]}
     ],
     investigasi: [
-      { step: 3, title: 'Langkah 3 — Coba yang kecil dulu', phase: 'Fase 3 · 8 menit', minutes: 8,
+      { step: 3, title: 'Langkah 3 — Coba yang kecil dulu',
         intro: 'Misalkan calonnya hanya 4 orang (Ani, Budi, Cici, Dodi) dan yang dikirim 2 orang.',
         items: [
           { id: '3.1', type: 'table', ind: 1, q: 'Jika ada jabatan Ketua dan Wakil, banyak susunannya 4 × 3 = 12 (cara minggu lalu). Tulis ke-12 susunan itu. Pada kolom terakhir, tulis siapa saja anggota utusannya tanpa memperhatikan jabatan.',
             cols: ['No', 'Ketua', 'Wakil', 'Utusan (tanpa jabatan)'], rows: 12 },
           { id: '3.2', type: 'text', ind: 1, q: 'Beri tanda yang sama pada baris yang utusannya sama. Ada berapa utusan yang berbeda?' }
         ], tool: 'group' },
-      { step: 4, title: 'Langkah 4 — Cari polanya', phase: 'Fase 3 · 8 menit', minutes: 8,
+      { step: 4, title: 'Langkah 4 — Cari polanya',
         items: [
           { id: '4.1', type: 'text', ind: 3, q: 'Pada daftar 3.1, setiap utusan muncul berapa kali? Mengapa?' },
           { id: '4.2', type: 'text', ind: 1, q: 'Kembali ke masalah asli. Ambil utusan Ani, Budi, dan Cici. Tulis semua cara menyusun mereka sebagai Ketua, Wakil, dan Sekretaris. Ada berapa cara?' },
           { id: '4.3', type: 'text', ind: 3, q: 'Jadi, banyak utusan = 60 : __ = __' }
         ], tool: 'arrange' },
-      { step: 5, title: 'Langkah 5 — Jelaskan alasanmu', phase: 'Fase 3 · 8 menit', minutes: 8,
+      { step: 5, title: 'Langkah 5 — Jelaskan alasanmu',
         items: [
           { id: '5.1', type: 'text', ind: 3, q: 'Mengapa 60 dibagi 6, bukan dibagi 3?' },
           { id: '5.2', type: 'text', ind: 3, q: 'Cara lain: memilih 3 orang yang berangkat sama saja dengan memilih 2 orang yang tinggal. Hitung banyak cara memilih 2 orang yang tinggal dari 5 calon dengan cara seperti Langkah 3–4. Apakah hasilnya sama? Mengapa?' },
           { id: '5.3', type: 'text', ind: 4, q: 'Apakah Eka benar? Jelaskan kepadanya.' },
           { id: '5.4', type: 'text', ind: 2, q: 'Lihat dugaanmu di Langkah 2. Apakah dugaanmu tepat?' }
         ], tool: 'complement' },
-      { step: 6, title: 'Langkah 6 — Simpulkan', phase: 'Fase 3 · 6 menit', minutes: 6,
+      { step: 6, title: 'Langkah 6 — Simpulkan',
         items: [
           { id: '6.1', type: 'table', ind: 5, q: 'Lengkapi tabel berikut.', cols: ['Banyak calon', 'Yang dipilih', 'Susunan jika ada jabatan', 'Satu utusan muncul ... kali', 'Banyak utusan'],
             fixed: [['4', '2', '12', '2', '6'], ['5', '3', '', '', ''], ['5', '2', '', '', ''], ['6', '2', '', '', ''], ['n', 'r', '', '', '']], fixedCols: 2 },
@@ -207,7 +201,7 @@ window.CONTENT = {
     ],
     kesimpulanQ: 'Kapan memakai permutasi, kapan kombinasi, dan bagaimana hubungan keduanya?',
     individu: {
-      code: 'I2', title: 'Jus Campur Kantin', minutes: 10,
+      code: 'I2', title: 'Jus Campur Kantin',
       context: 'Kantin memiliki 6 jenis buah: apel (A), jeruk (J), mangga (M), melon (L), nanas (N), dan pepaya (P). Satu jus campur dibuat dari 2 buah yang berbeda.',
       items: [
         { id: '1', verb: 'Sajikan', ind: 1, q: 'Tulis semua jus campur 2 buah yang mungkin dengan memakai huruf singkatan. Ada berapa?' },
@@ -236,8 +230,8 @@ window.CONTENT = {
 };
 window.ROLES = ['Pencatat', 'Pemeriksa', 'Penyaji', 'Pengatur Waktu'];
 window.ROLE_DESC = {
-  'Pencatat': 'menulis jawaban',
-  'Pemeriksa': 'mengecek ada yang dobel atau terlewat',
-  'Penyaji': 'presentasi',
-  'Pengatur Waktu': 'menjaga target waktu setiap langkah'
+  'Pencatat': 'Menulis jawaban dan mencatat hasil diskusi kelompok.',
+  'Pemeriksa': 'Mengecek apakah terdapat jawaban yang dobel atau terlewat.',
+  'Penyaji': 'Mempresentasikan hasil diskusi kelompok.',
+  'Pengatur Waktu': 'Menjaga target waktu setiap langkah dalam diskusi kelompok.'
 };

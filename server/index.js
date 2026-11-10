@@ -4,7 +4,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const cookieParser = require('cookie-parser');
-const { q, migrate } = require('./db');
+const { q, tx, migrate } = require('./db');
 const KEYS = require('./keys');
 
 const app = express();
@@ -17,9 +17,12 @@ app.use(cookieParser());
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const MEETINGS = [1, 2];
 const GROUP_KINDS = ['group_lkpd', 'group_orient'];
-const USER_KINDS = ['diagnostic', 'pemantik', 'orientation', 'individual', 'reflection', 'quiz', 'conclusion'];
-// fase minimal yang harus dibuka guru sebelum siswa boleh mengirim jenis jawaban ini
-const KIND_PHASE = { diagnostic: 0, pemantik: 0, orientation: 1, group_orient: 2, group_lkpd: 3, individual: 5, conclusion: 6, reflection: 6, quiz: 6 };
+const USER_KINDS = ['pemantik', 'orientation', 'individual', 'reflection', 'quiz', 'conclusion'];
+/* Kendali manual guru: setiap aktivitas berstatus locked | active | completed.
+   Urutan SLUGS = urutan aktivitas. Hanya guru yang dapat mengubah status (endpoint /api/t/activity, /api/t/advance). */
+const SLUGS = ['pendahuluan', 'orientasi', 'organisasi', 'investigasi', 'presentasi', 'evaluasi', 'penutup'];
+// aktivitas pemilik setiap jenis jawaban
+const KIND_SLUG = { pemantik: 'pendahuluan', orientation: 'orientasi', group_orient: 'organisasi', group_lkpd: 'investigasi', individual: 'evaluasi', conclusion: 'penutup', reflection: 'penutup', quiz: 'penutup' };
 const json = s => { try { return JSON.parse(s); } catch { return {}; } };
 const meetingOk = m => MEETINGS.includes(+m);
 
@@ -74,7 +77,28 @@ async function groupMembers(meeting, groupId) {
   return q(`SELECT u.id, u.name, gm.role FROM group_members gm JOIN users u ON u.id=gm.user_id
             WHERE gm.meeting_no=? AND gm.group_id=? ORDER BY FIELD(gm.role,'Pencatat','Pemeriksa','Penyaji','Pengatur Waktu'), u.name`, [meeting, groupId]);
 }
-async function state(meeting) { const [s] = await q('SELECT * FROM class_state WHERE meeting_no=?', [meeting]); return s; }
+const currentSlug = acts => [...SLUGS].reverse().find(s => acts[s] === 'active') || null;
+const legacyPhase = acts => { const c = currentSlug(acts); if (c) return SLUGS.indexOf(c); let mx = -1; SLUGS.forEach((s, i) => { if (acts[s] === 'completed') mx = i; }); return mx; };
+async function actStates(meeting) {
+  const out = Object.fromEntries(SLUGS.map(s => [s, 'locked']));
+  for (const r of await q('SELECT slug, status FROM activity_state WHERE meeting_no=?', [meeting])) out[r.slug] = r.status;
+  return out;
+}
+async function state(meeting) {
+  const [s] = await q('SELECT * FROM class_state WHERE meeting_no=?', [meeting]);
+  const acts = await actStates(meeting);
+  return { ...s, acts, current: currentSlug(acts), phase: legacyPhase(acts) };
+}
+// Hak akses siswa — diterapkan di server, bukan hanya di tampilan.
+// Menulis: aktivitas harus Active (kuis latihan mandiri boleh selama Penutup sudah dibuka). Membaca: aktivitas tidak boleh Locked.
+const canWrite = (st, kind) => kind === 'quiz' ? st.acts[KIND_SLUG[kind]] !== 'locked' : st.acts[KIND_SLUG[kind]] === 'active';
+const canRead = (st, kind) => st.acts[KIND_SLUG[kind]] !== 'locked';
+const closedMsg = (st, kind) => st.acts[KIND_SLUG[kind]] === 'completed' ? 'Aktivitas ini sudah ditutup oleh guru.' : 'Kegiatan ini belum dibuka oleh guru.';
+async function syncLegacy(t, m) {
+  const acts = Object.fromEntries(SLUGS.map(s => [s, 'locked']));
+  for (const r of await t('SELECT slug, status FROM activity_state WHERE meeting_no=?', [m])) acts[r.slug] = r.status;
+  await t('UPDATE class_state SET phase=? WHERE meeting_no=?', [legacyPhase(acts), m]);
+}
 function subOut(s) { return s ? { ...s, data: json(s.data) } : null; }
 
 /* ───────── siswa ───────── */
@@ -88,7 +112,7 @@ app.get('/api/student/overview', auth('student'), wrap(async (req, res) => {
                           WHERE meeting_no=? AND (owner_key=? OR (owner_key=? AND kind IN ('group_lkpd','group_orient')))`,
       [m, 'u:' + uid, mem ? 'g:' + mem.group_id : '-']);
     meetings[m] = {
-      phase: st.phase, presenting_group_id: st.presenting_group_id,
+      phase: st.phase, acts: st.acts, current: st.current, presenting_group_id: st.presenting_group_id,
       group: mem ? { id: mem.group_id, name: mem.group_name, role: mem.role, members: await groupMembers(m, mem.group_id) } : null,
       subs: Object.fromEntries(subs.map(s => [s.kind, s]))
     };
@@ -114,6 +138,8 @@ app.get('/api/sub/:m/:kind', auth('student'), wrap(async (req, res) => {
   if (!meetingOk(m)) return res.status(404).json({ error: 'Pertemuan tidak ada.' });
   const o = await ownerFor(req, +m, kind);
   if (o.error) return res.status(400).json(o);
+  const st = await state(+m);
+  if (!canRead(st, kind)) return res.status(403).json({ error: 'Kegiatan ini belum dibuka oleh guru.' });
   const [s] = await q('SELECT * FROM submissions WHERE meeting_no=? AND kind=? AND owner_key=?', [m, kind, o.key]);
   let extra = {};
   if (kind === 'quiz' && s && s.status === 'submitted') extra.review = KEYS[m].kuis;
@@ -126,7 +152,7 @@ app.get('/api/sub/:m/:kind', auth('student'), wrap(async (req, res) => {
   }
   const [sc] = await q("SELECT value, feedback, data FROM scores WHERE meeting_no=? AND target_key=? AND kind=?",
     [m, o.key, kind === 'group_lkpd' ? 'lkpd_k' : kind === 'individual' ? 'lkpd_i' : '-']);
-  res.json({ sub: subOut(s), role: o.role || null, score: sc ? { ...sc, data: json(sc.data) } : null, ...extra });
+  res.json({ sub: subOut(s), role: o.role || null, open: canWrite(st, kind), score: sc ? { ...sc, data: json(sc.data) } : null, ...extra });
 }));
 
 app.put('/api/sub/:m/:kind', auth('student'), wrap(async (req, res) => {
@@ -135,7 +161,7 @@ app.put('/api/sub/:m/:kind', auth('student'), wrap(async (req, res) => {
   const o = await ownerFor(req, +m, kind);
   if (o.error) return res.status(400).json(o);
   const st = await state(+m);
-  if (st.phase < KIND_PHASE[kind]) return res.status(403).json({ error: 'Kegiatan ini belum dibuka oleh guru.' });
+  if (!canWrite(st, kind)) return res.status(403).json({ error: closedMsg(st, kind) });
   if (GROUP_KINDS.includes(kind) && o.role !== 'Pencatat')
     return res.status(403).json({ error: 'Hanya Pencatat kelompok yang dapat menulis jawaban kelompok.' });
   const { data = {}, version = 0, submit = false, photo } = req.body || {};
@@ -174,7 +200,9 @@ app.put('/api/sub/:m/:kind', auth('student'), wrap(async (req, res) => {
 app.post('/api/hint/:m/:code', auth('student'), wrap(async (req, res) => {
   const { m, code } = req.params;
   const mem = await membership(+m, req.user.id);
+  if (!meetingOk(m)) return res.status(404).json({ error: 'Pertemuan tidak ada.' });
   if (!mem) return res.status(400).json({ error: 'Kamu belum memiliki kelompok.' });
+  if ((await state(+m)).acts.investigasi !== 'active') return res.status(403).json({ error: 'Kartu petunjuk hanya dapat dibuka saat aktivitas berlangsung.' });
   if (!/^P[1-6]$/.test(code)) return res.status(400).json({ error: 'Kartu tidak dikenal.' });
   await q('INSERT IGNORE INTO hint_openings (meeting_no, group_id, user_id, code) VALUES (?,?,?,?)', [m, mem.group_id, req.user.id, code]);
   res.json({ ok: true });
@@ -198,7 +226,7 @@ async function galleryData(m) {
 app.get('/api/gallery/:m', auth(), wrap(async (req, res) => {
   if (!meetingOk(req.params.m)) return res.status(404).json({ error: 'Pertemuan tidak ada.' });
   const st = await state(+req.params.m);
-  if (req.user.role === 'student' && st.phase < 4) return res.json({ groups: [], responses: [], locked: true, phase: st.phase });
+  if (req.user.role === 'student' && st.acts.presentasi === 'locked') return res.json({ groups: [], responses: [], locked: true, phase: st.phase });
   res.json(await galleryData(+req.params.m));
 }));
 app.get('/api/photo/:m/:groupId', auth(), wrap(async (req, res) => {
@@ -206,7 +234,8 @@ app.get('/api/photo/:m/:groupId', auth(), wrap(async (req, res) => {
   if (!s || !s.photo) return res.status(404).end();
   if (req.user.role === 'student') {
     const mem = await membership(+req.params.m, req.user.id);
-    if (s.status === 'saved' && (!mem || mem.group_id !== +req.params.groupId)) return res.status(403).end();
+    const own = mem && mem.group_id === +req.params.groupId;
+    if (!own && ((await state(+req.params.m)).acts.presentasi === 'locked' || s.status === 'saved')) return res.status(403).end();
   }
   const mt = /^data:(image\/(png|jpeg|webp));base64,(.*)$/.exec(s.photo);
   if (!mt) return res.status(404).end();
@@ -218,27 +247,37 @@ app.post('/api/response/:m/:gid', auth('student'), wrap(async (req, res) => {
   if (!['setuju', 'tidak setuju'].includes(stance) || !text || text.trim().length < 5)
     return res.status(400).json({ error: 'Lengkapi tanggapan: "Kami setuju/tidak setuju dengan ... karena ..."' });
   const st = await state(+m);
-  if (st.phase < 4) return res.status(403).json({ error: 'Fase presentasi belum dibuka.' });
+  if (st.acts.presentasi !== 'active') return res.status(403).json({ error: st.acts.presentasi === 'completed' ? 'Aktivitas ini sudah ditutup oleh guru.' : 'Aktivitas ini belum dibuka oleh guru.' });
   const mem = await membership(+m, req.user.id);
   if (mem && mem.group_id === +gid) return res.status(400).json({ error: 'Tanggapan diberikan untuk kelompok lain.' });
   await q('INSERT INTO responses (meeting_no, target_group_id, from_group_id, user_id, stance, text) VALUES (?,?,?,?,?,?)',
     [m, gid, mem ? mem.group_id : null, req.user.id, stance, text.trim().slice(0, 1500)]);
   res.json({ ok: true });
 }));
-app.get('/api/challenges', auth(), wrap(async (req, res) => res.json(await q('SELECT * FROM challenges ORDER BY code'))));
-app.get('/api/state/:m', auth(), wrap(async (req, res) => res.json(await state(+req.params.m))));
+app.get('/api/challenges', auth(), wrap(async (req, res) => {
+  if (req.user.role === 'student') {
+    // kartu tantangan ada di aktivitas penutup; tidak dikirim selama penutup masih terkunci
+    const locked = (await Promise.all(MEETINGS.map(actStates))).every(a => a.penutup === 'locked');
+    if (locked) return res.json([]);
+  }
+  res.json(await q('SELECT * FROM challenges ORDER BY code'));
+}));
+app.get('/api/state/:m', auth(), wrap(async (req, res) => {
+  if (!meetingOk(req.params.m)) return res.status(404).json({ error: 'Pertemuan tidak ada.' });
+  res.json(await state(+req.params.m));
+}));
 
 /* ───────── guru ───────── */
 const T = auth('teacher');
 app.get('/api/t/overview', T, wrap(async (req, res) => {
   const [{ students }] = await q("SELECT COUNT(*) students FROM users WHERE role='student'");
-  const [{ groups }] = await q('SELECT COUNT(*) groups FROM kgroups');
+  const [{ groups }] = await q('SELECT COUNT(*) AS `groups` FROM kgroups');
   const out = { students, groups, meetings: {} };
   for (const m of MEETINGS) {
     const st = await state(m);
     const counts = await q("SELECT kind, status, COUNT(*) n FROM submissions WHERE meeting_no=? GROUP BY kind, status", [m]);
     const [{ assigned }] = await q('SELECT COUNT(*) assigned FROM group_members WHERE meeting_no=?', [m]);
-    out.meetings[m] = { phase: st.phase, counts, assigned };
+    out.meetings[m] = { phase: st.phase, acts: st.acts, current: st.current, counts, assigned };
   }
   out.announcements = await q('SELECT * FROM announcements ORDER BY id DESC');
   res.json(out);
@@ -320,8 +359,8 @@ app.post('/api/t/members/copy', T, wrap(async (req, res) => {
 }));
 
 app.put('/api/t/state/:m', T, wrap(async (req, res) => {
-  const { phase, presenting_group_id } = req.body || {};
-  if (phase !== undefined) await q('UPDATE class_state SET phase=? WHERE meeting_no=?', [Math.max(-1, Math.min(6, +phase)), req.params.m]);
+  if (!meetingOk(req.params.m)) return res.status(404).json({ error: 'Pertemuan tidak ada.' });
+  const { presenting_group_id } = req.body || {};
   if (presenting_group_id !== undefined) {
     await q('UPDATE class_state SET presenting_group_id=? WHERE meeting_no=?', [presenting_group_id || null, req.params.m]);
     if (presenting_group_id) {
@@ -331,6 +370,52 @@ app.put('/api/t/state/:m', T, wrap(async (req, res) => {
   }
   res.json(await state(+req.params.m));
 }));
+/* ── Kendali manual guru atas aktivitas (Locked / Active / Completed) ── */
+async function applyActivity(m, slug, status) {
+  const idx = SLUGS.indexOf(slug);
+  await tx(async t => {
+    if (status === 'active') {
+      // hanya satu aktivitas aktif: yang lain ditutup (bila lebih awal) atau dikunci kembali (bila lebih akhir)
+      for (const r of await t("SELECT slug FROM activity_state WHERE meeting_no=? AND status='active' AND slug<>?", [m, slug]))
+        await t('UPDATE activity_state SET status=? WHERE meeting_no=? AND slug=?', [SLUGS.indexOf(r.slug) < idx ? 'completed' : 'locked', m, r.slug]);
+    }
+    await t('UPDATE activity_state SET status=? WHERE meeting_no=? AND slug=?', [status, m, slug]);
+    await syncLegacy(t, m);
+  });
+}
+app.put('/api/t/activity/:m/:slug', T, wrap(async (req, res) => {
+  const { m, slug } = req.params;
+  const status = (req.body || {}).status;
+  if (!meetingOk(m)) return res.status(404).json({ error: 'Pertemuan tidak ada.' });
+  if (!SLUGS.includes(slug) || !['locked', 'active', 'completed'].includes(status)) return res.status(400).json({ error: 'Status aktivitas tidak valid.' });
+  await applyActivity(+m, slug, status);
+  res.json(await state(+m));
+}));
+// Selesaikan & Lanjutkan: tutup aktivitas yang sedang aktif lalu buka aktivitas berikutnya (satu transaksi)
+app.post('/api/t/advance/:m', T, wrap(async (req, res) => {
+  const m = +req.params.m;
+  if (!meetingOk(m)) return res.status(404).json({ error: 'Pertemuan tidak ada.' });
+  const result = await tx(async t => {
+    const acts = Object.fromEntries(SLUGS.map(s => [s, 'locked']));
+    for (const r of await t('SELECT slug, status FROM activity_state WHERE meeting_no=? FOR UPDATE', [m])) acts[r.slug] = r.status;
+    const cur = currentSlug(acts);
+    let base = cur ? SLUGS.indexOf(cur) : -1;
+    if (!cur) SLUGS.forEach((s, i) => { if (acts[s] === 'completed') base = i; });
+    const next = SLUGS.slice(base + 1).find(s => acts[s] === 'locked') || null;
+    if (cur) await t("UPDATE activity_state SET status='completed' WHERE meeting_no=? AND slug=?", [m, cur]);
+    if (next) await t("UPDATE activity_state SET status='active' WHERE meeting_no=? AND slug=?", [m, next]);
+    await syncLegacy(t, m);
+    return { completed: cur, opened: next };
+  });
+  res.json({ ...result, state: await state(m) });
+}));
+app.post('/api/t/activity-reset/:m', T, wrap(async (req, res) => {
+  const m = +req.params.m;
+  if (!meetingOk(m)) return res.status(404).json({ error: 'Pertemuan tidak ada.' });
+  await tx(async t => { await t("UPDATE activity_state SET status='locked' WHERE meeting_no=?", [m]); await syncLegacy(t, m); });
+  res.json(await state(m));
+}));
+
 app.put('/api/t/present-order/:m', T, wrap(async (req, res) => {
   const order = req.body.order || [];
   for (let i = 0; i < order.length; i++) await q('UPDATE presentations SET order_no=? WHERE meeting_no=? AND group_id=?', [i + 1, req.params.m, order[i]]);

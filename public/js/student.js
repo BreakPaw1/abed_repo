@@ -1,4 +1,6 @@
-/* KOMBINARA — antarmuka siswa */
+/* KOMBINARA — antarmuka siswa
+   Kendali pembelajaran dipegang guru: siswa hanya melihat aktivitas yang sudah dibuka (Active) atau sudah ditutup (Completed).
+   Aktivitas yang masih Locked tidak ditampilkan. Tidak ada timer dan tidak ada tombol lanjut mandiri. */
 (() => {
 const { esc, $, $$, icon } = KB;
 const NAV = () => [
@@ -13,138 +15,191 @@ const NAV = () => [
 ];
 const shell = (t, h) => KB.shell(t, h, NAV());
 
-const PAGES = [
-  { slug: 'pendahuluan', phase: 0, label: 'Pendahuluan', desc: 'Tujuan, diagnostik & pemantik', icon: 'target' },
-  { slug: 'orientasi', phase: 1, label: 'Orientasi Masalah', desc: 'Pahami masalah & menduga', icon: 'bulb' },
-  { slug: 'organisasi', phase: 2, label: 'Organisasi Belajar', desc: 'Kelompok, peran & dugaan kelompok', icon: 'users' },
-  { slug: 'investigasi', phase: 3, label: 'Penyelidikan', desc: 'LKPD kelompok Langkah 3–6', icon: 'puzzle' },
-  { slug: 'presentasi', phase: 4, label: 'Presentasi', desc: 'Galeri hasil & tanggapan', icon: 'present' },
-  { slug: 'evaluasi', phase: 5, label: 'Analisis & Evaluasi', desc: 'Konsep & LKPD individu', icon: 'check' },
-  { slug: 'penutup', phase: 6, label: 'Penutup', desc: 'Kesimpulan, refleksi, kuis', icon: 'flag' }
+/* Aktivitas yang dibuka guru (nama netral — tanpa istilah fase/sintaks). Urutan = urutan kendali guru. */
+const ACTIVITIES = [
+  { slug: 'pendahuluan', title: 'Sapa & Pemantik', desc: 'Sapaan, pertanyaan pemantik, dan tujuan belajar', icon: 'sparkle', color: 'teal' },
+  { slug: 'orientasi', title: 'Memahami Masalah', desc: 'Baca masalah, tuliskan pemahaman dan dugaanmu', icon: 'bulb', color: 'yellow' },
+  { slug: 'organisasi', title: 'Kelompok & Dugaan', desc: 'Kenali kelompok dan perananmu, lalu sepakati dugaan', icon: 'users', color: 'blue' },
+  { slug: 'investigasi', title: 'Lembar Kerja Kelompok', desc: 'Selidiki bersama kelompokmu dengan LKPD', icon: 'puzzle', color: 'violet' },
+  { slug: 'presentasi', title: 'Galeri & Tanggapan', desc: 'Lihat hasil kelompok lain dan beri tanggapan', icon: 'present', color: 'coral' },
+  { slug: 'evaluasi', title: 'Konsep & LKPD Individu', desc: 'Perkuat konsep, lalu kerjakan LKPD individu', icon: 'check', color: 'green' },
+  { slug: 'penutup', title: 'Kesimpulan & Refleksi', desc: 'Simpulkan, refleksi, dan latihan kuis', icon: 'flag', color: 'pink' }
 ];
+const ACT = Object.fromEntries(ACTIVITIES.map(a => [a.slug, a]));
+// kegiatan yang dikerjakan siswa (untuk progres); act = aktivitas pemiliknya
 const ACTS = [
-  { kind: 'diagnostic', label: 'Asesmen diagnostik', page: 'pendahuluan' },
-  { kind: 'pemantik', label: 'Pertanyaan pemantik', page: 'pendahuluan' },
-  { kind: 'orientation', label: 'Langkah 1–2 (individu)', page: 'orientasi' },
-  { kind: 'group_orient', label: 'Dugaan kelompok', page: 'organisasi', group: true },
-  { kind: 'group_lkpd', label: 'LKPD kelompok', page: 'investigasi', group: true },
-  { kind: 'individual', label: 'LKPD individu', page: 'lkpd-individu' },
-  { kind: 'conclusion', label: 'Kesimpulan', page: 'penutup' },
-  { kind: 'reflection', label: 'Refleksi', page: 'penutup' },
-  { kind: 'quiz', label: 'Kuis latihan', page: 'kuis' }
+  { kind: 'pemantik', label: 'Pertanyaan pemantik', act: 'pendahuluan' },
+  { kind: 'orientation', label: 'Langkah 1–2 (individu)', act: 'orientasi' },
+  { kind: 'group_orient', label: 'Dugaan kelompok', act: 'organisasi', group: true },
+  { kind: 'group_lkpd', label: 'LKPD kelompok', act: 'investigasi', group: true },
+  { kind: 'individual', label: 'LKPD individu', act: 'evaluasi' },
+  { kind: 'conclusion', label: 'Kesimpulan', act: 'penutup' },
+  { kind: 'reflection', label: 'Refleksi', act: 'penutup' },
+  { kind: 'quiz', label: 'Kuis latihan', act: 'penutup' }
 ];
+const ROLE_ICON = { 'Pencatat': 'pen', 'Pemeriksa': 'check', 'Penyaji': 'present', 'Pengatur Waktu': 'clock' };
+const ROLE_CLS = { 'Pencatat': 'r-teal', 'Pemeriksa': 'r-blue', 'Penyaji': 'r-coral', 'Pengatur Waktu': 'r-yellow' };
+const STATUS = { active: ['ok', '● Sedang berlangsung'], completed: ['info', '✓ Selesai'] };
+
+const pagePath = (m, slug) => `/student/m/${m}/${slug}`;
 const isDone = s => s && (s.status === 'submitted' || s.status === 'reviewed');
-const progressOf = mt => { const d = ACTS.filter(a => isDone(mt.subs[a.kind])).length; return { d, n: ACTS.length, pct: Math.round(d / ACTS.length * 100) }; };
+const visibleActs = mt => ACTS.filter(a => mt.acts[a.act] !== 'locked');
+const progressOf = mt => { const l = ACTS; const d = l.filter(a => isDone(mt.subs[a.kind])).length; return { d, n: l.length, pct: Math.round(d / l.length * 100) }; };
+const openedActs = mt => ACTIVITIES.filter(a => mt.acts[a.slug] !== 'locked');
 let OV = null;
 const overview = async () => (OV = await KB.get('/api/student/overview'));
+
+/* ───────── pemantauan status kelas (sinkron dengan dasbor guru) ───────── */
+const DIRTY = new Set();
+const anyDirty = () => [...DIRTY].some(f => f());
+function staleBanner(m, cur) {
+  if ($('#stale')) return;
+  const box = document.createElement('div');
+  box.id = 'stale'; box.className = 'callout yellow';
+  box.style.marginBottom = '1rem';
+  box.innerHTML = `<b>Guru mengubah kegiatan kelas.</b> Jawaban yang belum tersimpan mungkin tidak dapat disimpan lagi. <button class="btn sm" id="staleGo">${cur ? 'Pindah ke kegiatan baru' : 'Muat ulang halaman'}</button>`;
+  $('#content').prepend(box);
+  $('#staleGo').onclick = () => cur ? KB.go(pagePath(m, cur), true) : KB.render();
+}
+// Memeriksa status ke server tiap 3 detik. Saat guru membuka aktivitas baru, halaman siswa pindah otomatis.
+function watch(m, slug, mt) {
+  let last = { cur: mt.current, st: mt.acts[slug] };
+  KB.poll(async () => {
+    const s = await KB.get('/api/state/' + m);
+    if (s.current === last.cur && s.acts[slug] === last.st) return;
+    last = { cur: s.current, st: s.acts[slug] };
+    if (anyDirty()) return staleBanner(m, s.current && s.current !== slug ? s.current : null);
+    if (s.current && s.current !== slug) { KB.toast('Guru membuka kegiatan baru.'); return KB.go(pagePath(m, s.current), true); }
+    KB.render();
+  }, 3000);
+}
+const waitingCard = (m, big) => `<div class="card wait-card"><div class="wait-ic">${icon('hourglass')}</div>
+  <h2>${big ? 'Menunggu guru membuka kegiatan' : 'Menunggu arahan guru'}</h2>
+  <p class="muted">Halaman ini akan berpindah otomatis begitu guru membuka kegiatan berikutnya. Tidak perlu memuat ulang.</p>
+  <div class="dots"><i></i><i></i><i></i></div></div>`;
+// Halaman milik aktivitas `slug`. Terkunci → menunggu; selain itu → mengembalikan data pertemuan.
+async function gate(m, slug, title) {
+  const ov = await overview();
+  const mt = ov.meetings[m];
+  if (mt.acts[slug] === 'locked') {
+    if (mt.current) { KB.go(pagePath(m, mt.current), true); return null; }
+    shell(title, waitingCard(m)); watch(m, slug, mt); return null;
+  }
+  watch(m, slug, mt);
+  return mt;
+}
+const closedBanner = (mt, slug, extra = '') => mt.acts[slug] === 'completed'
+  ? `<div class="callout coral" style="margin-bottom:1rem"><b>Kegiatan ini sudah ditutup guru.</b> Kamu masih dapat melihat jawabanmu, tetapi tidak dapat mengubahnya.${extra}</div>` : '';
+const actHeader = (m, slug, mt) => {
+  const a = ACT[slug], st = STATUS[mt.acts[slug]] || ['', ''];
+  return `<div class="act-head c-${a.color}"><div class="ah-ic">${icon(a.icon)}</div>
+    <div style="flex:1;min-width:0"><span class="eyebrow">Pertemuan ${m} · ${CONTENT[m].title}</span><h1>${esc(a.title)}</h1><p class="muted" style="margin:0">${esc(a.desc)}</p></div>
+    <span class="pill ${st[0]}">${st[1]}</span></div>
+    ${openedActs(mt).length > 1 ? `<nav class="chips-nav" aria-label="Kegiatan yang sudah dibuka">${openedActs(mt).map(x => `<a data-link href="${pagePath(m, x.slug)}" class="cn c-${x.color} ${x.slug === slug ? 'on' : ''}">${icon(x.icon)}<span>${esc(x.title)}</span><i class="dot ${mt.acts[x.slug]}"></i></a>`).join('')}</nav>` : ''}`;
+};
+const waitNote = () => '<div class="callout mint wait-note">' + icon('hourglass') + '<div>Jawabanmu sudah dikumpulkan. Tunggu arahan guru untuk kegiatan berikutnya.</div></div>';
+
+/* ───────── ilustrasi pertemuan (tanpa soal/masalah) ───────── */
+function meetingArt(m) {
+  const C = ['#2C9B8F', '#3b6fb6', '#F18B78', '#8a5cc2', '#F4C95D'];
+  const tok = (x, y, r, c, t, d) => `<g class="nd" style="animation-delay:${d}s"><circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><text x="${x}" y="${y + r * .32}" text-anchor="middle" fill="#fff" font-weight="800" font-size="${r * .9}">${t}</text></g>`;
+  let s = `<svg viewBox="0 0 420 340" class="meet-art" role="img" aria-label="Ilustrasi pertemuan ${m}"><defs><linearGradient id="ma${m}" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".22"/><stop offset="1" stop-color="#ffffff" stop-opacity=".06"/></linearGradient></defs>
+    <rect x="12" y="12" width="396" height="316" rx="44" fill="url(#ma${m})" stroke="#fff" stroke-opacity=".25"/>`;
+  if (m == 1) {
+    s += `<path d="M95 190 C130 120 160 120 195 190" stroke="#fff" stroke-opacity=".5" stroke-width="3" fill="none" stroke-dasharray="6 7"/>
+      <path d="M215 190 C250 250 285 250 320 190" stroke="#fff" stroke-opacity=".5" stroke-width="3" fill="none" stroke-dasharray="6 7"/>
+      ${tok(95, 190, 36, C[0], 'A', 0)}${tok(205, 190, 36, C[1], 'B', -1.5)}${tok(320, 190, 36, C[2], 'C', -3)}
+      <rect x="70" y="262" width="52" height="8" rx="4" fill="#fff" fill-opacity=".35"/><rect x="180" y="262" width="52" height="8" rx="4" fill="#fff" fill-opacity=".35"/><rect x="294" y="262" width="52" height="8" rx="4" fill="#fff" fill-opacity=".35"/>
+      ${tok(110, 70, 22, C[3], '1', -2)}${tok(210, 52, 22, C[4], '2', -4)}${tok(310, 70, 22, C[0], '3', -1)}`;
+  } else {
+    s += `<ellipse cx="210" cy="175" rx="150" ry="92" fill="#fff" fill-opacity=".14" stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-dasharray="8 8"/>
+      ${tok(150, 160, 34, C[0], 'A', 0)}${tok(225, 210, 34, C[1], 'B', -1.5)}${tok(275, 140, 34, C[2], 'C', -3)}
+      ${tok(60, 70, 22, C[3], 'D', -2)}${tok(360, 70, 22, C[4], 'E', -4)}${tok(360, 285, 18, C[3], '', -1)}${tok(60, 285, 18, C[4], '', -5)}`;
+  }
+  return s + '</svg>';
+}
 
 /* ───────── Beranda ───────── */
 KB.route('/student', async () => {
   shell('Beranda', '<div class="spinner"></div>');
   const ov = await overview();
   const first = ov.user.name.split(' ')[0];
+  const state = mt => mt.current ? '<span class="pill ok">● Kelas sedang berlangsung</span>' : openedActs(mt).length ? '<span class="pill warn">Menunggu kegiatan berikutnya</span>' : '<span class="pill">Belum dibuka guru</span>';
   const cards = [1, 2].map(m => {
     const mt = ov.meetings[m], pr = progressOf(mt), C = CONTENT[m];
-    const ph = PHASES.find(p => p.no === mt.phase);
-    return `<a class="card hover-lift" href="/student/m/${m}" data-link style="text-decoration:none;color:inherit">
-      <div class="row spread"><span class="eyebrow">Pertemuan ${m}</span>${mt.phase < 0 ? '<span class="pill">Belum dibuka guru</span>' : `<span class="pill info">Sekarang: ${esc(ph ? ph.short : '')}</span>`}</div>
-      <h2 style="margin:.3rem 0 .1rem">${C.title}</h2><p class="muted">${esc(C.problemTitle)}</p>
+    return `<a class="card hover-lift meet-card m${m}" href="/student/m/${m}" data-link>
+      <div class="mc-art">${icon(m == 1 ? 'tree' : 'users')}</div>
+      <div class="row spread"><span class="eyebrow">Pertemuan ${m}</span>${state(mt)}</div>
+      <h2>${C.title}</h2>
       <div class="progress" aria-label="Progres ${pr.pct}%"><i style="width:${pr.pct}%"></i></div>
-      <div class="row spread mt"><small>${pr.d} dari ${pr.n} kegiatan selesai</small><b style="color:var(--teal)">${pr.pct}%</b></div></a>`;
+      <div class="row spread mt"><small>${pr.d} dari ${pr.n} kegiatan selesai</small><b class="mc-pct">${pr.pct}%</b></div></a>`;
   }).join('');
-  const cur = [1, 2].find(m => ov.meetings[m].phase >= 0 && progressOf(ov.meetings[m]).pct < 100) || 1;
-  const mt = ov.meetings[cur];
-  const nextAct = ACTS.find(a => !isDone(mt.subs[a.kind]) && PAGES.find(p => p.slug === a.page || a.page === 'lkpd-individu' && p.slug === 'evaluasi' || a.page === 'kuis' && p.slug === 'penutup')?.phase <= mt.phase);
-  const g = mt.group;
-  const c = shell('Beranda', `
-    <div class="row spread"><div><span class="eyebrow">Kelas ${esc(ov.user.class_name)}</span><h1>Selamat datang kembali, ${esc(first)}!</h1>
-    <p class="muted">Setiap masalah punya banyak kemungkinan. Hari ini kita bernalar untuk menghitungnya dengan yakin.</p></div>
-    ${nextAct ? `<a class="btn" data-link href="/student/m/${cur}/${nextAct.page}">${icon('play')} Lanjutkan: ${esc(nextAct.label)}</a>` : ''}</div>
+  const live = [1, 2].find(m => ov.meetings[m].current);
+  const cur = live || [1, 2].find(m => progressOf(ov.meetings[m]).pct < 100) || 1;
+  const g = ov.meetings[cur].group;
+  shell('Beranda', `
+    <section class="welcome"><div><span class="eyebrow">Kelas ${esc(ov.user.class_name)}</span><h1>Selamat datang kembali, ${esc(first)}!</h1>
+    <p class="muted" style="margin:0">Setiap masalah punya banyak kemungkinan. Hari ini kita bernalar untuk menghitungnya dengan yakin.</p></div>
+    ${live ? `<a class="btn big" data-link href="/student/m/${live}/kelas">${icon('rocket')} Masuk Kelas Pertemuan ${live}</a>` : ''}</section>
     <div class="grid g2 mt">${cards}</div>
     <div class="grid g2 mt">
-      <div class="card"><h3>${icon('users', '')} Kelompok Pertemuan ${cur}</h3>${g ? `<p><b>${esc(g.name)}</b> · peranmu: <span class="pill warn">${esc(g.role || 'belum ditetapkan')}</span></p>
+      <div class="card tint-blue"><h3>${icon('users', '')} Kelompok Pertemuan ${cur}</h3>${g ? `<p><b>${esc(g.name)}</b> · peranmu: <span class="pill warn">${esc(g.role || 'belum ditetapkan')}</span></p>
         <table class="t">${g.members.map(x => `<tr><td>${esc(x.name)}${x.id === ov.user.id ? ' <small>(kamu)</small>' : ''}</td><td><small>${esc(x.role || '-')}</small></td></tr>`).join('')}</table>`
-        : '<div class="empty">Guru belum memasukkanmu ke kelompok. Kelompok dibentuk guru berdasarkan hasil diagnostik.</div>'}</div>
-      <div class="card"><h3>${icon('bell')} Pengumuman</h3>${ov.announcements.length ? ov.announcements.map(a => `<div class="resp"><div>${esc(a.text)}</div><small>${KB.fmtTime(a.created_at)}</small></div>`).join('') : '<div class="empty">Belum ada pengumuman dari guru.</div>'}</div>
-    </div>
-    <div class="card mt"><h3>Perjalanan belajar · Pertemuan ${cur}</h3>${journey(cur, mt)}</div>`);
+        : '<div class="empty">Guru belum memasukkanmu ke kelompok. Kelompok ditetapkan oleh guru.</div>'}</div>
+      <div class="card tint-yellow"><h3>${icon('bell')} Pengumuman</h3>${ov.announcements.length ? ov.announcements.map(a => `<div class="resp"><div>${esc(a.text)}</div><small>${KB.fmtTime(a.created_at)}</small></div>`).join('') : '<div class="empty">Belum ada pengumuman dari guru.</div>'}</div>
+    </div>`);
 });
 
-function journey(m, mt) {
-  return `<div class="journey">${PAGES.map(p => {
-    const locked = mt.phase < p.phase;
-    const acts = ACTS.filter(a => a.page === p.slug || (p.slug === 'evaluasi' && a.page === 'lkpd-individu') || (p.slug === 'penutup' && a.page === 'kuis'));
-    const done = acts.length ? acts.every(a => isDone(mt.subs[a.kind])) : mt.phase > p.phase;
-    return `<a href="/student/m/${m}/${p.slug}" data-link class="jstep ${locked ? 'locked' : done ? 'done' : mt.phase === p.phase ? 'now' : ''}">
-      <span class="n">${p.phase === 0 ? 'Awal' : p.phase === 6 ? 'Akhir' : 'Fase ' + p.phase}</span><b>${p.label}</b><small class="muted">${p.desc}</small>
-      <span class="st">${locked ? '🔒 Menunggu guru' : done ? '✓ Selesai' : mt.phase === p.phase ? '● Sedang berlangsung' : 'Terbuka'}</span></a>`;
-  }).join('')}</div>`;
-}
-
-/* ───────── Hub pertemuan ───────── */
+/* ───────── Halaman awal pertemuan: hanya identitas, visual, dan tombol Mulai Kelas ───────── */
 KB.route('/student/m/:m', async ({ m }) => {
   if (!CONTENT[m]) return KB.go('/student', true);
-  shell(`Pertemuan ${m}`, '<div class="spinner"></div>');
-  const ov = await overview(), mt = ov.meetings[m], C = CONTENT[m], pr = progressOf(mt);
-  shell(`Pertemuan ${m} · ${C.title}`, `
-    ${problemCard(C, m)}
-    <div class="card mt"><div class="row spread"><h3 style="margin:0">Alur PBL Pertemuan ${m}</h3><span class="pill info">${pr.pct}% selesai</span></div>
-    <p class="muted">Fase dibuka oleh guru sesuai jalannya pembelajaran di kelas. Kamu tetap dapat kembali ke fase yang sudah terbuka.</p>${journey(m, mt)}</div>
-    <div class="card mt"><h3>Kegiatan</h3><table class="t">${ACTS.map(a => `<tr><td>${esc(a.label)}${a.group ? ' <span class="pill">kelompok</span>' : ''}</td><td>${KB.statusPill(mt.subs[a.kind]?.status)}</td>
-      <td style="text-align:right"><a class="btn ghost sm" data-link href="/student/m/${m}/${a.page}">Buka</a></td></tr>`).join('')}</table></div>`);
+  shell(`Pertemuan ${m}`, `<section class="meet-hero m${m}">
+    <div class="mh-text"><span class="eyebrow">Pertemuan ${m}</span><h1>${CONTENT[m].title}</h1>
+      <p>Kombinatorika · Kelas ${esc(KB.me.class_name || 'XII')}</p>
+      <a class="btn big light" data-link href="/student/m/${m}/kelas">${icon('rocket')} Mulai Kelas</a></div>
+    <div class="mh-art">${meetingArt(m)}</div></section>`);
 });
 
-function problemCard(C, m, big) {
-  return `<section class="problem"><span class="eyebrow" style="color:var(--yellow)">Masalah Pertemuan ${m}</span>
-    <h2>${esc(C.problemTitle)}</h2><p>${esc(C.problem.split(/(?=Dimas langsung|Eka berkata)/)[0])}</p>
-    ${/Dimas langsung|Eka berkata/.test(C.problem) ? `<p class="quote">${esc(C.problem.match(/(Dimas langsung.*|Eka berkata.*)/)[0])}</p>` : ''}
-    ${big ? `<div class="chips mt">${C.people.map(p => `<span class="chip">${p}</span>`).join('')}</div>
-    <div class="seats">${(m == 1 ? C.seats : ['Utusan 1', 'Utusan 2', 'Utusan 3']).map(s => `<div class="seat">${icon('seat')}<div>${s}</div></div>`).join('')}</div>` : ''}</section>`;
-}
-
-function lockedCard(phase) {
-  const p = PHASES.find(x => x.no === phase);
-  return `<div class="card"><div class="lock">${icon('lock')}<div><h3 style="margin:0">${esc(p.label)} belum dibuka</h3><p class="muted" style="margin:0">Guru akan membuka fase ini saat kelas siap. Halaman ini memeriksa secara otomatis.</p></div></div></div>`;
-}
-async function gate(m, phase, title) {
-  const ov = await overview();
-  const mt = ov.meetings[m];
-  if (mt.phase < phase) {
-    shell(title, lockedCard(phase));
-    KB.poll(async () => { const s = await KB.get('/api/state/' + m); if (s.phase >= phase) KB.render(); }, 5000);
-    return null;
-  }
-  return mt;
-}
-const phaseHeader = (m, phase, extra = '') => {
-  const p = PHASES.find(x => x.no === phase);
-  return `<div class="row spread"><div><span class="eyebrow">Pertemuan ${m} · ${CONTENT[m].title}</span><h1>${esc(p.label)}</h1></div>
-    <div class="row">${extra}<a class="btn ghost sm" data-link href="/student/m/${m}">← Alur PBL</a></div></div>`;
-};
-const nextBtn = (m, slug, label) => `<div class="row mt" style="justify-content:flex-end"><a class="btn navy" data-link href="/student/m/${m}/${slug}">${label} →</a></div>`;
+/* ───────── Masuk kelas: mengikuti aktivitas yang sedang dibuka guru ───────── */
+KB.route('/student/m/:m/kelas', async ({ m }) => {
+  if (!CONTENT[m]) return KB.go('/student', true);
+  shell(`Pertemuan ${m}`, '<div class="spinner"></div>');
+  const ov = await overview(), mt = ov.meetings[m];
+  if (mt.current) return KB.go(pagePath(m, mt.current), true);
+  const done = openedActs(mt);
+  shell(`Pertemuan ${m} · ${CONTENT[m].title}`, `${waitingCard(m, true)}
+    ${done.length ? `<div class="card mt"><h3>Kegiatan yang sudah selesai</h3><p class="muted">Kamu dapat melihat kembali jawabanmu.</p>
+      <div class="grid g2">${done.map(a => `<a class="act-card c-${a.color}" data-link href="${pagePath(m, a.slug)}"><span class="ac-ic">${icon(a.icon)}</span><div><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></div><span class="pill info">✓ Selesai</span></a>`).join('')}</div></div>` : ''}`);
+  KB.poll(async () => {
+    const s = await KB.get('/api/state/' + m);
+    if (s.current) KB.go(pagePath(m, s.current), true);
+    else if (ACTIVITIES.filter(a => s.acts[a.slug] !== 'locked').length !== done.length) KB.render();
+  }, 3000);
+});
 
 /* ───────── Lembar kerja generik (simpan / kumpulkan / kunci / sinkron) ───────── */
 async function worksheet(el, o) {
   // o: {m, kind, items, render(editable, data) -> html, group, photo, submitLabel, confirm, onDone}
   let res = await KB.get(`/api/sub/${o.m}/${o.kind}`);
-  let dirty = false;
+  let dirty = false, rev = 0, saving = false;
+  DIRTY.add(() => dirty);
   const draw = () => {
     const sub = res.sub, data = sub ? sub.data : {};
     const locked = sub && (sub.status === 'submitted' || sub.status === 'reviewed');
     const writer = !o.group || res.role === 'Pencatat';
-    const editable = !locked && writer;
+    const editable = !locked && writer && res.open !== false;
     el.innerHTML = `
       ${o.group ? `<div class="callout ${writer ? 'yellow' : ''}" style="margin-bottom:1rem">${writer ? '<b>Kamu Pencatat.</b> Hanya kamu yang menulis jawaban kelompok. Diskusikan dulu, lalu tulis kesepakatan kelompok.' : `<b>Peranmu: ${esc(res.role || '-')}.</b> Jawaban ditulis oleh Pencatat dan tampil di sini otomatis setiap beberapa detik.`}</div>` : ''}
       <div class="ws-body">${o.render(editable, data, res)}</div>
       ${o.photo ? photoBlock(sub, editable, o.m) : ''}
-      <div class="statusbar mt"><span>${KB.statusPill(sub?.status)}</span><small class="muted">${sub ? 'Terakhir disimpan ' + KB.fmtTime(sub.updated_at) : 'Belum disimpan'}</small>
+      <div class="statusbar mt"><span class="ws-pill">${KB.statusPill(sub?.status)}</span><small class="muted ws-time">${sub ? 'Terakhir disimpan ' + KB.fmtTime(sub.updated_at) : 'Belum disimpan'}</small>
         <span style="flex:1"></span>
         ${editable ? `<button class="btn ghost" id="wsSave">Simpan</button><button class="btn" id="wsSubmit">${icon('check')} ${o.submitLabel || 'Kumpulkan'}</button>` : ''}
       </div>
       ${res.score && res.score.value != null ? `<div class="callout mint mt"><b>Nilai dari guru: ${(+res.score.value).toFixed(0)}</b>${res.score.feedback ? `<br>${esc(res.score.feedback)}` : ''}</div>` : res.score && res.score.feedback ? `<div class="callout mint mt"><b>Umpan balik guru:</b> ${esc(res.score.feedback)}</div>` : ''}`;
     KB.math(el);
     KB.bindChoices(el);
-    $$('input,textarea', $('.ws-body', el)).forEach(i => i.addEventListener('input', () => (dirty = true)));
+    $$('input,textarea', $('.ws-body', el)).forEach(i => i.addEventListener('input', () => { dirty = true; rev++; }));
     if (editable) {
       $('#wsSave', el).onclick = () => save(false);
       $('#wsSubmit', el).onclick = () => {
@@ -164,8 +219,8 @@ async function worksheet(el, o) {
     ${editable ? `<div class="row mt"><input type="file" accept="image/*" id="photoIn" aria-label="Pilih foto">${sub && sub.photo ? '<button class="btn ghost sm" id="photoDel">Hapus foto</button>' : ''}</div><small id="photoMsg" class="muted"></small>` : ''}</div>`;
   const bindPhoto = el => {
     const inp = $('#photoIn', el); if (!inp) return;
-    inp.onchange = async () => { try { pendingPhoto = await KB.readImage(inp.files[0]); $('#photoMsg', el).textContent = 'Foto siap — tekan Simpan.'; dirty = true; } catch (e) { KB.toast(e.message, true); } };
-    const d = $('#photoDel', el); if (d) d.onclick = () => { pendingPhoto = ''; $('#photoMsg', el).textContent = 'Foto akan dihapus saat disimpan.'; };
+    inp.onchange = async () => { try { pendingPhoto = await KB.readImage(inp.files[0]); $('#photoMsg', el).textContent = 'Foto siap — tekan Simpan.'; dirty = true; rev++; } catch (e) { KB.toast(e.message, true); } };
+    const d = $('#photoDel', el); if (d) d.onclick = () => { pendingPhoto = ''; $('#photoMsg', el).textContent = 'Foto akan dihapus saat disimpan.'; dirty = true; rev++; };
   };
   async function save(submit) {
     const data = KB.collect(el, o.items);
@@ -183,71 +238,102 @@ async function worksheet(el, o) {
       if (e.status === 409 && e.data.sub) { res.sub = e.data.sub; draw(); }
     }
   }
+  // Simpan otomatis (diam-diam) agar jawaban yang sedang diketik tidak hilang bila guru menutup kegiatan.
+  async function autosave() {
+    const sub = res.sub;
+    if (!dirty || saving || res.open === false || (o.group && res.role !== 'Pencatat') || (sub && (sub.status === 'submitted' || sub.status === 'reviewed'))) return;
+    saving = true;
+    const at = rev;
+    try {
+      const body = { data: KB.collect(el, o.items), version: sub ? sub.version : 0, submit: false };
+      if (pendingPhoto !== undefined) body.photo = pendingPhoto;
+      const r = await KB.put(`/api/sub/${o.m}/${o.kind}`, body);
+      res.sub = r.sub; if (body.photo !== undefined && pendingPhoto === body.photo) pendingPhoto = undefined;
+      if (rev === at) dirty = false;
+      const p = $('.ws-pill', el), t = $('.ws-time', el);
+      if (p) p.innerHTML = KB.statusPill(r.sub.status);
+      if (t) t.textContent = 'Tersimpan otomatis ' + KB.fmtTime(r.sub.updated_at);
+    } catch { /* dicoba lagi pada siklus berikutnya */ }
+    finally { saving = false; }
+  }
   draw();
-  // anggota non-Pencatat: sinkron berkala
-  if (o.group) KB.poll(async () => {
+  KB.poll(autosave, 8000);
+  // sinkron berkala: anggota non-Pencatat melihat jawaban terbaru; semua melihat perubahan status buka/tutup
+  KB.poll(async () => {
     if (dirty) return;
     const n = await KB.get(`/api/sub/${o.m}/${o.kind}`);
-    if ((n.sub?.version || 0) !== (res.sub?.version || 0) || (n.sub?.status !== res.sub?.status)) { res = n; draw(); }
-  }, 5000);
+    if ((n.sub?.version || 0) !== (res.sub?.version || 0) || n.sub?.status !== res.sub?.status || n.open !== res.open) { res = n; draw(); }
+  }, 3000);
   const warn = e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', warn);
-  KB.cleanup = () => window.removeEventListener('beforeunload', warn);
+  KB.onCleanup(() => window.removeEventListener('beforeunload', warn));
   return { get res() { return res; } };
 }
 
-/* ───────── Pendahuluan ───────── */
+/* ───────── Sapa & Pemantik (pendahuluan) ───────── */
 KB.route('/student/m/:m/pendahuluan', async ({ m }) => {
   const C = CONTENT[m]; if (!C) return KB.go('/student');
-  shell('Pendahuluan', '<div class="spinner"></div>');
-  if (!(await gate(m, 0, 'Pendahuluan'))) return;
-  const c = shell(`P${m} · Pendahuluan`, `${phaseHeader(m, 0)}
-    <div class="grid g2"><div class="card"><h3>${icon('target')} Tujuan Pembelajaran</h3>
-      <p class="muted">Melalui penyelidikan masalah dengan model PBL berbantuan KOMBINARA, kamu dapat:</p>
-      ${C.tujuan.map(([k, t]) => `<div class="row" style="align-items:flex-start;margin:.4rem 0;flex-wrap:nowrap"><span class="pill info">${k}</span><div>${t}</div></div>`).join('')}
-      <div class="callout yellow mt"><b>Manfaat:</b> ${esc(C.manfaat)}</div></div>
-    <div class="card"><h3>${icon('bulb')} Alur hari ini</h3><table class="t">${PHASES.map(p => `<tr><td>${esc(p.label)}</td><td style="text-align:right"><small>${p.minutes} menit</small></td></tr>`).join('')}</table>
-      <small class="muted">Total 90 menit. Perangkat dipakai hanya untuk KOMBINARA selama kegiatan.</small></div></div>
-    <div class="card mt"><h3>Asesmen diagnostik</h3><p class="muted">Jawab sendiri. Tidak dinilai — hanya untuk membantu guru menyusun kelompok.</p><div id="diag"></div></div>
-    <div class="card mt"><h3>Pertanyaan pemantik</h3><p class="muted">Tuliskan pendapatmu. Tidak ada jawaban salah di sini.</p><div id="pem"></div></div>
-    <div id="nx"></div>`);
-  const D = C.diagnostik.map((q, i) => ({ id: 'D' + (i + 1), q, type: 'text' }));
+  shell('Sapa & Pemantik', '<div class="spinner"></div>');
+  const mt = await gate(m, 'pendahuluan', 'Sapa & Pemantik'); if (!mt) return;
+  const P = C.pendahuluan, first = KB.me.name.split(' ')[0];
+  const c = shell(`P${m} · Sapa & Pemantik`, `${actHeader(m, 'pendahuluan', mt)}${closedBanner(mt, 'pendahuluan')}
+    <section class="greet"><div class="greet-ic">${icon('sparkle')}</div><div><h2>Halo, ${esc(first)}!</h2><p>${esc(P.salam)}</p></div></section>
+    <div class="grid g2 mt">
+      <div class="card tint-blue"><h3>${icon('book')} Apersepsi</h3><p>${esc(P.apersepsi)}</p></div>
+      <div class="card tint-green"><h3>${icon('globe')} Dalam kehidupan sehari-hari</h3><p>${esc(P.kehidupan)}</p></div>
+    </div>
+    <div class="card mt tint-yellow"><h3>${icon('msg')} Pertanyaan pemantik</h3><p class="muted">Tuliskan pendapatmu. Tidak ada jawaban salah di sini.</p><div id="pem"></div><div id="nx"></div></div>
+    <div class="grid g2 mt">
+      <div class="card tint-pink"><h3>${icon('star')} Semangat belajar</h3><p>${esc(P.motivasi)}</p></div>
+      <div class="card"><h3>${icon('target')} Tujuan Pembelajaran</h3>
+        <p class="muted">Melalui penyelidikan masalah bersama kelompok dengan bantuan KOMBINARA, kamu dapat:</p>
+        ${C.tujuan.map(([k, t]) => `<div class="row" style="align-items:flex-start;margin:.4rem 0;flex-wrap:nowrap"><span class="pill info">${k}</span><div>${t}</div></div>`).join('')}
+        <div class="callout yellow mt"><b>Manfaat:</b> ${esc(C.manfaat)}</div></div>
+    </div>
+    <div class="card mt tint-violet"><h3>${icon('flag')} Pengantar materi</h3><p style="margin:0">${esc(P.pengantar)}</p></div>`);
   const PM = C.pemantik.map((q, i) => ({ id: 'Q' + (i + 1), q, type: 'text' }));
-  let d1 = false, d2 = false;
-  const showNext = () => { $('#nx', c).innerHTML = d1 && d2 ? nextBtn(m, 'orientasi', 'Lanjut ke Orientasi Masalah') : '<p class="muted mt" style="text-align:right">Kumpulkan diagnostik dan pemantik untuk melanjutkan.</p>'; };
-  await worksheet($('#diag', c), { m, kind: 'diagnostic', items: D, render: (ed, d) => D.map(it => ed ? KB.itemInput(it, d[it.id]) : KB.answerView(it, d[it.id])).join(''), after: (el, r) => { d1 = isDone(r.sub); showNext(); } });
-  await worksheet($('#pem', c), { m, kind: 'pemantik', items: PM, render: (ed, d) => PM.map(it => ed ? KB.itemInput(it, d[it.id]) : KB.answerView(it, d[it.id])).join(''), after: (el, r) => { d2 = isDone(r.sub); showNext(); } });
+  await worksheet($('#pem', c), { m, kind: 'pemantik', items: PM, render: (ed, d) => PM.map(it => ed ? KB.itemInput(it, d[it.id]) : KB.answerView(it, d[it.id])).join(''),
+    after: (el, r) => { $('#nx', c).innerHTML = isDone(r.sub) ? waitNote() : ''; } });
+  KB.math(c);
 });
 
-/* ───────── Fase 1: Orientasi ───────── */
+/* ───────── Memahami Masalah (orientasi) ───────── */
+function problemCard(C, m, big) {
+  return `<section class="problem"><span class="eyebrow" style="color:var(--yellow)">Masalah Pertemuan ${m}</span>
+    <h2>${esc(C.problemTitle)}</h2><p>${esc(C.problem.split(/(?=Dimas langsung|Eka berkata)/)[0])}</p>
+    ${/Dimas langsung|Eka berkata/.test(C.problem) ? `<p class="quote">${esc(C.problem.match(/(Dimas langsung.*|Eka berkata.*)/)[0])}</p>` : ''}
+    ${big ? `<div class="chips mt">${C.people.map(p => `<span class="chip">${p}</span>`).join('')}</div>
+    <div class="seats">${(m == 1 ? C.seats : ['Utusan 1', 'Utusan 2', 'Utusan 3']).map(s => `<div class="seat">${icon('seat')}<div>${s}</div></div>`).join('')}</div>` : ''}</section>`;
+}
 const orientItems = C => C.orientasi.flatMap(s => s.items);
 KB.route('/student/m/:m/orientasi', async ({ m }) => {
   const C = CONTENT[m]; if (!C) return KB.go('/student');
-  shell('Orientasi', '<div class="spinner"></div>');
-  if (!(await gate(m, 1, 'Fase 1 · Orientasi'))) return;
-  const c = shell(`P${m} · Orientasi Masalah`, `${phaseHeader(m, 1)}${problemCard(C, m, true)}
+  shell('Memahami Masalah', '<div class="spinner"></div>');
+  const mt = await gate(m, 'orientasi', 'Memahami Masalah'); if (!mt) return;
+  const c = shell(`P${m} · Memahami Masalah`, `${actHeader(m, 'orientasi', mt)}${closedBanner(mt, 'orientasi')}${problemCard(C, m, true)}
     <div class="card mt"><div class="row spread"><h3 style="margin:0">Langkah 1 & 2 — dikerjakan sendiri</h3><span class="pill">Individu</span></div>
     <p class="muted">Tulis pemahamanmu dan dugaanmu <b>sebelum menghitung apa pun</b>. Guru tidak menilai benar-salahnya dugaan — dugaan akan diuji kelompokmu nanti.</p><div id="ws"></div></div>
     <div id="nx"></div>`);
   const items = orientItems(C);
   await worksheet($('#ws', c), { m, kind: 'orientation', items, submitLabel: 'Kirim jawabanku',
     confirm: 'Kirim jawaban Langkah 1–2? Jawabanmu akan terlihat oleh anggota kelompokmu saat diskusi.',
-    render: (ed, d) => C.orientasi.map(s => `<h4 class="mt">${esc(s.title)} <small class="muted">· ${esc(s.phase)}</small></h4>${s.items.map(it => ed ? KB.itemInput(it, d[it.id]) : KB.answerView(it, d[it.id])).join('')}`).join(''),
-    after: (el, r) => { $('#nx', c).innerHTML = isDone(r.sub) ? nextBtn(m, 'organisasi', 'Lanjut ke Organisasi Belajar') : ''; } });
+    render: (ed, d) => C.orientasi.map(s => `<h4 class="mt">${esc(s.title)}</h4>${s.items.map(it => ed ? KB.itemInput(it, d[it.id]) : KB.answerView(it, d[it.id])).join('')}`).join(''),
+    after: (el, r) => { $('#nx', c).innerHTML = isDone(r.sub) ? waitNote() : ''; } });
 });
 
-/* ───────── Fase 2: Organisasi ───────── */
+/* ───────── Kelompok & Dugaan (organisasi) ───────── */
+const roleCards = mine => `<div class="roles">${ROLES.map(r => `<div class="role-card ${ROLE_CLS[r]} ${mine === r ? 'mine' : ''}">
+  ${mine === r ? '<span class="role-badge">Peranmu</span>' : ''}<div class="role-ic">${icon(ROLE_ICON[r])}</div><b>${r}</b><p>${esc(ROLE_DESC[r])}</p></div>`).join('')}</div>`;
 KB.route('/student/m/:m/organisasi', async ({ m }) => {
   const C = CONTENT[m]; if (!C) return KB.go('/student');
-  shell('Organisasi', '<div class="spinner"></div>');
-  const mt = await gate(m, 2, 'Fase 2 · Organisasi'); if (!mt) return;
+  shell('Kelompok & Dugaan', '<div class="spinner"></div>');
+  const mt = await gate(m, 'organisasi', 'Kelompok & Dugaan'); if (!mt) return;
   const g = mt.group;
-  if (!g) { shell('Organisasi', `${phaseHeader(m, 2)}<div class="card"><div class="empty">${icon('users')}<p>Guru belum memasukkanmu ke kelompok. Tunggu sebentar — halaman ini memeriksa otomatis.</p></div></div>`); KB.poll(async () => { const o = await KB.get('/api/student/overview'); if (o.meetings[m].group) KB.render(); }); return; }
-  const c = shell(`P${m} · Organisasi Belajar`, `${phaseHeader(m, 2)}
-    <div class="grid g2"><div class="card"><span class="eyebrow">Kelompokmu</span><h2>${esc(g.name)}</h2>
+  if (!g) { shell('Kelompok & Dugaan', `${actHeader(m, 'organisasi', mt)}<div class="card"><div class="empty">${icon('users')}<p>Guru belum memasukkanmu ke kelompok. Tunggu sebentar — halaman ini memeriksa otomatis.</p></div></div>`); KB.poll(async () => { const o = await KB.get('/api/student/overview'); if (o.meetings[m].group) KB.render(); }); return; }
+  const c = shell(`P${m} · Kelompok & Dugaan`, `${actHeader(m, 'organisasi', mt)}${closedBanner(mt, 'organisasi')}
+    <div class="grid g2"><div class="card tint-blue"><span class="eyebrow">Kelompokmu</span><h2>${esc(g.name)}</h2>
       <table class="t">${g.members.map(x => `<tr><td><b>${esc(x.name)}</b>${x.id === KB.me.id ? ' <small>(kamu)</small>' : ''}</td><td><span class="pill ${x.role === 'Pencatat' ? 'warn' : ''}">${esc(x.role || 'belum ada peran')}</span></td></tr>`).join('')}</table></div>
-    <div class="card"><h3>Peran dalam kelompok</h3>${ROLES.map(r => `<p style="margin:.3rem 0"><b>${r}</b> — <span class="muted">${ROLE_DESC[r]}</span>${g.role === r ? ' <span class="pill ok">peranmu</span>' : ''}</p>`).join('')}
-      <div class="callout mt">Alur LKPD kelompok: Langkah 3 (8 menit) → Langkah 4 (8 menit) → Langkah 5 (8 menit) → Langkah 6 (6 menit). Timer tampil di halaman Penyelidikan.</div></div></div>
+    <div class="card"><h3>Peran dalam Kelompok</h3>${roleCards(g.role)}</div></div>
     <div class="card mt"><h3>Jawaban individu anggota (Langkah 1–2)</h3><div id="mo"></div></div>
     <div class="card mt"><div class="row spread"><h3 style="margin:0">Kesepakatan kelompok — Langkah 1 & 2</h3><span class="pill">Kelompok</span></div>
       <p class="muted">Bandingkan dugaan anggota, lalu sepakati satu dugaan kelompok. Pencatat menyalinnya ke LKPD.</p><div id="ws"></div></div><div id="nx"></div>`);
@@ -258,30 +344,29 @@ KB.route('/student/m/:m/organisasi', async ({ m }) => {
     after: (el, r) => {
       const mo = r.memberOrientation || [];
       $('#mo', c).innerHTML = mo.length ? `<div class="scroll-x"><table class="t"><tr><th>Nama</th><th>Dugaan (2.1)</th><th>Alasan</th></tr>${mo.map(x => `<tr><td>${esc(x.name)}</td><td><b>${esc(x.data['2.1']?.choice || '-')}</b></td><td>${esc(x.data['2.1']?.reason || '')}</td></tr>`).join('')}</table></div>` : '<p class="muted">Belum ada anggota yang mengirim Langkah 1–2.</p>';
-      $('#nx', c).innerHTML = nextBtn(m, 'investigasi', 'Lanjut ke Penyelidikan');
+      $('#nx', c).innerHTML = isDone(r.sub) ? waitNote() : '';
     } });
 });
 
-/* ───────── Fase 3: Penyelidikan (LKPD kelompok) ───────── */
+/* ───────── Lembar Kerja Kelompok (penyelidikan) ───────── */
 KB.route('/student/m/:m/investigasi', async ({ m }) => {
   const C = CONTENT[m]; if (!C) return KB.go('/student');
-  shell('Penyelidikan', '<div class="spinner"></div>');
-  const mt = await gate(m, 3, 'Fase 3 · Penyelidikan'); if (!mt) return;
-  if (!mt.group) return shell('Penyelidikan', `${phaseHeader(m, 3)}<div class="card"><div class="empty">Kamu belum memiliki kelompok. Hubungi guru.</div></div>`);
+  shell('Lembar Kerja Kelompok', '<div class="spinner"></div>');
+  const mt = await gate(m, 'investigasi', 'Lembar Kerja Kelompok'); if (!mt) return;
+  if (!mt.group) return shell('Lembar Kerja Kelompok', `${actHeader(m, 'investigasi', mt)}<div class="card"><div class="empty">Kamu belum memiliki kelompok. Hubungi guru.</div></div>`);
   let step = 0;
-  const c = shell(`P${m} · LKPD-${C.code}`, `${phaseHeader(m, 3)}
-    <div class="callout mint" style="margin-bottom:1rem"><b>LKPD-${C.code} · ${esc(C.problemTitle)}</b> — ${esc(mt.group.name)}. Petunjuk: (1) kerjakan langkah secara berurutan sesuai waktu; (2) jawab setiap pertanyaan dengan alasan, bukan hanya angka; (3) jika kelompokmu macet lebih dari 2 menit, buka kartu petunjuk.</div>
+  const c = shell(`P${m} · LKPD-${C.code}`, `${actHeader(m, 'investigasi', mt)}${closedBanner(mt, 'investigasi')}
+    <div class="callout mint" style="margin-bottom:1rem"><b>LKPD-${C.code} · ${esc(C.problemTitle)}</b> — ${esc(mt.group.name)}. Petunjuk: (1) kerjakan langkah secara berurutan; (2) jawab setiap pertanyaan dengan alasan, bukan hanya angka; (3) jika kelompokmu macet lebih dari 2 menit, buka kartu petunjuk.</div>
     <div class="layout-2"><div class="card" id="main"></div>
-    <div class="sticky"><div class="card" id="timerCard"></div><div class="mt" id="toolBox"></div><div class="card mt" id="hints"></div>
+    <div class="sticky"><div id="toolBox"></div><div class="card mt" id="hints"></div>
     <details class="card mt"><summary style="cursor:pointer;font-weight:700">Lihat masalah</summary><p class="mt">${esc(C.problem)}</p></details></div></div>`);
   const items = C.investigasi.flatMap(s => s.items);
   let hintsUsed = [];
-  const timers = {}; // detik tersisa per langkah (lokal per perangkat)
-  let tick;
-  const ws = await worksheet($('#main', c), { m, kind: 'group_lkpd', items, group: true, photo: true, submitLabel: 'Kumpulkan LKPD kelompok',
+  const hintsOpen = mt.acts.investigasi === 'active';
+  await worksheet($('#main', c), { m, kind: 'group_lkpd', items, group: true, photo: true, submitLabel: 'Kumpulkan LKPD kelompok',
     confirm: 'Kumpulkan LKPD kelompok? Hasilnya langsung tampil di galeri presentasi dan tidak dapat diubah lagi.',
     render: (ed, d) => `<div class="steps-tabs" role="tablist">${C.investigasi.map((s, i) => `<button role="tab" data-step="${i}" class="${i === step ? 'on' : ''}">Langkah ${s.step}</button>`).join('')}</div>
-      ${C.investigasi.map((s, i) => `<section data-panel="${i}" ${i === step ? '' : 'hidden'}><h3>${esc(s.title)} <small class="muted">· ${esc(s.phase)}</small></h3>
+      ${C.investigasi.map((s, i) => `<section data-panel="${i}" ${i === step ? '' : 'hidden'}><h3>${esc(s.title)}</h3>
         ${s.intro ? `<div class="callout">${esc(s.intro)}</div>` : ''}${s.items.map(it => ed ? KB.itemInput(it, d[it.id]) : KB.answerView(it, d[it.id])).join('')}
         <div class="row" style="justify-content:space-between">${i ? `<button class="btn ghost sm" data-go="${i - 1}">← Langkah ${C.investigasi[i - 1].step}</button>` : '<span></span>'}${i < C.investigasi.length - 1 ? `<button class="btn ghost sm" data-go="${i + 1}">Langkah ${C.investigasi[i + 1].step} →</button>` : ''}</div></section>`).join('')}`,
     after: (el, r) => {
@@ -290,25 +375,17 @@ KB.route('/student/m/:m/investigasi', async ({ m }) => {
       $$('[data-go]', el).forEach(b => b.onclick = () => { show(+b.dataset.go); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       hintsUsed = (r.hints || []).map(h => h.code);
       drawSide();
-      if (isDone(r.sub)) $('#main', c).insertAdjacentHTML('beforeend', nextBtn(m, 'presentasi', 'Lanjut ke Presentasi'));
+      if (isDone(r.sub)) $('#main', c).insertAdjacentHTML('beforeend', waitNote());
     } });
   function drawSide() {
     const s = C.investigasi[step];
-    if (timers[step] === undefined) timers[step] = { left: s.minutes * 60, run: false };
-    const T = timers[step];
-    const mm = t => `${t < 0 ? '−' : ''}${String(Math.floor(Math.abs(t) / 60)).padStart(2, '0')}:${String(Math.abs(t) % 60).padStart(2, '0')}`;
-    $('#timerCard', c).innerHTML = `<div class="row spread"><b>${icon('clock')} Waktu Langkah ${s.step}</b><span class="timer ${T.left < 0 ? 'late' : ''}" id="tm">${mm(T.left)}</span></div>
-      <div class="row mt"><button class="btn sm ${T.run ? 'ghost' : ''}" id="tmB">${T.run ? 'Jeda' : 'Mulai'}</button><button class="btn ghost sm" id="tmR">Ulang</button><small class="muted">Target ${s.minutes} menit · dipegang Pengatur Waktu</small></div>`;
-    $('#tmB', c).onclick = () => { T.run = !T.run; drawSide(); };
-    $('#tmR', c).onclick = () => { T.left = s.minutes * 60; T.run = false; drawSide(); };
-    clearInterval(tick);
-    tick = setInterval(() => { if (!T.run) return; T.left--; const e = $('#tm', c); if (e) { e.textContent = mm(T.left); e.classList.toggle('late', T.left < 0); } if (T.left === 0) KB.toast(`Waktu Langkah ${s.step} habis.`); }, 1000);
-    const toolName = s.tool === 'calc' ? 'tree' : s.tool; // rumus belum diberikan sebelum Fase 5
+    const toolName = s.tool === 'calc' ? 'tree' : s.tool; // rumus belum diberikan sebelum konsep dibahas
     KB.mountTool($('#toolBox', c), toolName, +m);
     const hs = C.hints.filter(h => h.step.split('.')[0] === String(s.step));
     $('#hints', c).innerHTML = `<h4>${icon('bulb')} Kartu petunjuk</h4>${hs.length ? hs.map(h => hintsUsed.includes(h.code)
       ? `<div class="hint mt"><b>${h.code}</b> <small class="muted">(untuk ${h.step})</small><div>${h.text}</div></div>`
-      : `<button class="hint closed mt" style="width:100%;text-align:left" data-hint="${h.code}"><b>${h.code}</b> · untuk ${h.step}<br><small class="muted">Buka hanya jika kelompok macet lebih dari 2 menit. Pembukaan tercatat untuk guru.</small></button>`).join('')
+      : hintsOpen ? `<button class="hint closed mt" style="width:100%;text-align:left" data-hint="${h.code}"><b>${h.code}</b> · untuk ${h.step}<br><small class="muted">Buka hanya jika kelompok macet lebih dari 2 menit. Pembukaan tercatat untuk guru.</small></button>`
+      : `<div class="hint mt"><b>${h.code}</b> <small class="muted">(untuk ${h.step})</small><div class="muted">Belum dibuka.</div></div>`).join('')
       : '<p class="muted" style="font-size:.88rem">Tidak ada kartu petunjuk untuk langkah ini.</p>'}`;
     $$('[data-hint]', c).forEach(b => b.onclick = async () => {
       if (!confirm(`Buka kartu ${b.dataset.hint}? Pembukaan kartu dicatat untuk guru.`)) return;
@@ -316,15 +393,15 @@ KB.route('/student/m/:m/investigasi', async ({ m }) => {
     });
     KB.math($('#hints', c));
   }
-  const oldClean = KB.cleanup; KB.cleanup = () => { clearInterval(tick); oldClean && oldClean(); };
 });
 
-/* ───────── Fase 4: Presentasi / galeri ───────── */
+/* ───────── Galeri & Tanggapan (presentasi) ───────── */
 KB.route('/student/m/:m/presentasi', async ({ m }) => {
   const C = CONTENT[m]; if (!C) return KB.go('/student');
-  shell('Presentasi', '<div class="spinner"></div>');
-  const mt = await gate(m, 4, 'Fase 4 · Presentasi'); if (!mt) return;
-  const c = shell(`P${m} · Galeri & Presentasi`, `${phaseHeader(m, 4)}
+  shell('Galeri & Tanggapan', '<div class="spinner"></div>');
+  const mt = await gate(m, 'presentasi', 'Galeri & Tanggapan'); if (!mt) return;
+  const canRespond = mt.acts.presentasi === 'active';
+  const c = shell(`P${m} · Galeri & Tanggapan`, `${actHeader(m, 'presentasi', mt)}${closedBanner(mt, 'presentasi')}
     <div class="callout yellow" style="margin-bottom:1rem">${esc(C.presentasi)}</div><div id="gal"></div>`);
   let last = '';
   const draw = async () => {
@@ -342,7 +419,7 @@ KB.route('/student/m/:m/presentasi', async ({ m }) => {
         <details ${live ? 'open' : ''} class="mt"><summary style="cursor:pointer;font-weight:700">Lihat hasil kerja</summary>${items.map(it => KB.answerView(it, gr.data[it.id])).join('')}
         ${gr.has_photo ? `<img loading="lazy" src="/api/photo/${m}/${gr.id}" alt="Foto LKPD ${esc(gr.name)}" style="max-width:100%;border-radius:12px;margin-top:.6rem">` : ''}</details>
         <h4 class="mt">${icon('msg')} Tanggapan (${resp.length})</h4>${resp.map(r => `<div class="resp ${r.stance === 'tidak setuju' ? 'tidak' : ''}"><b>${esc(r.group_name || r.name)}</b>: Kami ${esc(r.stance)} dengan ${esc(r.text)}</div>`).join('') || '<small class="muted">Belum ada tanggapan.</small>'}
-        ${gr.id !== mine ? `<form class="row mt" data-resp="${gr.id}" style="align-items:flex-end"><div style="flex:0 0 160px"><label class="f">Kami…</label><select name="stance"><option value="setuju">setuju</option><option value="tidak setuju">tidak setuju</option></select></div>
+        ${canRespond && gr.id !== mine ? `<form class="row mt" data-resp="${gr.id}" style="align-items:flex-end"><div style="flex:0 0 160px"><label class="f">Kami…</label><select name="stance"><option value="setuju">setuju</option><option value="tidak setuju">tidak setuju</option></select></div>
           <div style="flex:1;min-width:220px"><label class="f">dengan … karena …</label><input type="text" name="text" placeholder="…jawaban 5.3 karena…" required></div><button class="btn">Kirim</button></form>` : ''}
       </article>`;
     }).join('') : '<div class="card"><div class="empty">' + icon('present') + '<p>Belum ada kelompok yang mengumpulkan LKPD. Galeri terisi otomatis saat kelompok mengumpulkan.</p></div></div>';
@@ -354,20 +431,19 @@ KB.route('/student/m/:m/presentasi', async ({ m }) => {
     });
   };
   await draw();
-  KB.poll(() => { if (!document.activeElement || !document.activeElement.closest('[data-resp]')) draw(); }, 5000);
-  $('#gal', c).insertAdjacentHTML('afterend', nextBtn(m, 'evaluasi', 'Lanjut ke Analisis & Evaluasi'));
+  KB.poll(() => { if (!document.activeElement || !document.activeElement.closest('[data-resp]')) draw(); }, 4000);
 });
 
-/* ───────── Fase 5: Evaluasi (konsep) ───────── */
+/* ───────── Konsep & LKPD Individu (evaluasi) ───────── */
 KB.route('/student/m/:m/evaluasi', async ({ m }) => {
   const C = CONTENT[m]; if (!C) return KB.go('/student');
-  shell('Evaluasi', '<div class="spinner"></div>');
-  const mt = await gate(m, 5, 'Fase 5 · Evaluasi'); if (!mt) return;
-  const c = shell(`P${m} · Analisis & Evaluasi`, `${phaseHeader(m, 5)}
+  shell('Konsep & LKPD Individu', '<div class="spinner"></div>');
+  const mt = await gate(m, 'evaluasi', 'Konsep & LKPD Individu'); if (!mt) return;
+  const c = shell(`P${m} · Konsep & LKPD Individu`, `${actHeader(m, 'evaluasi', mt)}${closedBanner(mt, 'evaluasi')}
     <div class="callout" style="margin-bottom:1rem">Bandingkan strategi kelompok yang dipresentasikan dan perbaiki jawaban kelompokmu bila perlu. Catat definisi dan rumus di buku catatanmu.</div>
     <div class="layout-2"><div>${C.konsep.map(k => `<div class="card"><h3>${esc(k.h)}</h3><div>${k.b}</div></div>`).join('')}</div>
     <div class="sticky"><div id="calc"></div>
-    <div class="card mt"><h3>LKPD-${C.individu.code} (individu)</h3><p class="muted">${C.individu.minutes} menit · kerjakan sendiri tanpa diskusi.</p>
+    <div class="card mt tint-green"><h3>LKPD-${C.individu.code} (individu)</h3><p class="muted">Kerjakan sendiri tanpa diskusi.</p>
     <p>${KB.statusPill(mt.subs.individual?.status)}</p><a class="btn" data-link href="/student/m/${m}/lkpd-individu">Kerjakan LKPD Individu →</a></div></div></div>`);
   KB.mountTool($('#calc', c), 'calc', +m);
 });
@@ -375,29 +451,30 @@ KB.route('/student/m/:m/evaluasi', async ({ m }) => {
 KB.route('/student/m/:m/lkpd-individu', async ({ m }) => {
   const C = CONTENT[m]; if (!C) return KB.go('/student');
   shell('LKPD Individu', '<div class="spinner"></div>');
-  if (!(await gate(m, 5, 'LKPD Individu'))) return;
+  const mt = await gate(m, 'evaluasi', 'LKPD Individu'); if (!mt) return;
   const I = C.individu;
-  const c = shell(`P${m} · LKPD-${I.code}`, `${phaseHeader(m, 5, `<span class="pill warn">${I.minutes} menit</span>`)}
+  const c = shell(`P${m} · LKPD-${I.code}`, `${actHeader(m, 'evaluasi', mt)}${closedBanner(mt, 'evaluasi')}
+    <a class="btn ghost sm" data-link href="/student/m/${m}/evaluasi" style="margin-bottom:1rem">← Konsep</a>
     <div class="card"><span class="eyebrow">LKPD-${I.code} (Individu)</span><h2>${esc(I.title)}</h2>
     <p class="muted"><b>Petunjuk:</b> kerjakan sendiri tanpa diskusi. Setiap nomor diawali kata kerja yang menunjukkan apa yang diminta: Sajikan, Tebak dulu, Jelaskan dua cara, Periksa, dan Simpulkan. Tuliskan alasanmu, bukan hanya angka.</p>
     <div class="callout mint"><i>${esc(I.context)}</i></div><div id="ws"></div></div><div id="nx"></div>`);
   await worksheet($('#ws', c), { m, kind: 'individual', items: I.items,
     render: (ed, d) => I.items.map(it => ed ? KB.itemInput(it, d[it.id]) : KB.answerView(it, d[it.id])).join(''),
-    after: (el, r) => { $('#nx', c).innerHTML = isDone(r.sub) ? nextBtn(m, 'penutup', 'Lanjut ke Penutup') : ''; } });
+    after: (el, r) => { $('#nx', c).innerHTML = isDone(r.sub) ? waitNote() : ''; } });
 });
 
-/* ───────── Penutup ───────── */
+/* ───────── Kesimpulan & Refleksi (penutup) ───────── */
 KB.route('/student/m/:m/penutup', async ({ m }) => {
   const C = CONTENT[m]; if (!C) return KB.go('/student');
-  shell('Penutup', '<div class="spinner"></div>');
-  const mt = await gate(m, 6, 'Penutup'); if (!mt) return;
+  shell('Kesimpulan & Refleksi', '<div class="spinner"></div>');
+  const mt = await gate(m, 'penutup', 'Kesimpulan & Refleksi'); if (!mt) return;
   const ch = await KB.get('/api/challenges');
-  const c = shell(`P${m} · Penutup`, `${phaseHeader(m, 6)}
+  const c = shell(`P${m} · Kesimpulan & Refleksi`, `${actHeader(m, 'penutup', mt)}${closedBanner(mt, 'penutup', ' Kuis latihan tetap dapat dikerjakan.')}
     <div class="card"><h3>Kesimpulan</h3><div id="ks"></div></div>
     <div class="card mt"><h3>Refleksi</h3><p class="muted">Isi refleksi dengan jujur. Refleksimu membantu guru memperbaiki pembelajaran.</p><div id="rf"></div></div>
-    <div class="grid g2 mt"><div class="card"><h3>${icon('star')} Kuis Pertemuan ${m}</h3><p class="muted">Latihan mandiri di luar jam pelajaran. Tidak termasuk nilai dan tidak dipakai sebagai data penelitian.</p>
+    <div class="grid g2 mt"><div class="card tint-yellow"><h3>${icon('star')} Kuis Pertemuan ${m}</h3><p class="muted">Latihan mandiri di luar jam pelajaran. Tidak termasuk nilai dan tidak dipakai sebagai data penelitian.</p>
       <p>${KB.statusPill(mt.subs.quiz?.status)}</p><a class="btn" data-link href="/student/m/${m}/kuis">Buka kuis</a></div>
-    <div class="card"><h3>${icon('puzzle')} Kartu tantangan</h3><p class="muted">Pengayaan untuk yang sudah selesai. Tidak dinilai dan tidak diujikan.</p>
+    <div class="card tint-violet"><h3>${icon('puzzle')} Kartu tantangan</h3><p class="muted">Pengayaan untuk yang sudah selesai. Tidak dinilai dan tidak diujikan.</p>
       ${ch.filter(x => C.tantangan.includes(x.code)).map(x => `<details class="hint mt"><summary style="cursor:pointer"><b>${x.code}</b> · ${esc(x.title)}</summary><div class="mt">${x.text ? esc(x.text).replace(/\n/g, '<br>') : '<small class="muted">Soal tantangan akan diberikan guru.</small>'}</div></details>`).join('')}</div></div>
     <div class="callout yellow mt"><b>Selanjutnya:</b> ${esc(C.next)}</div>`);
   const K = [{ id: 'K', q: C.kesimpulanQ, type: 'text' }];
@@ -411,10 +488,10 @@ KB.route('/student/m/:m/penutup', async ({ m }) => {
 KB.route('/student/m/:m/kuis', async ({ m }) => {
   const C = CONTENT[m]; if (!C) return KB.go('/student');
   shell('Kuis', '<div class="spinner"></div>');
-  if (!(await gate(m, 6, 'Kuis'))) return;
+  const mt = await gate(m, 'penutup', 'Kuis'); if (!mt) return;
   let res = await KB.get(`/api/sub/${m}/quiz`);
   let ans = res.sub ? { ...res.sub.data } : {}, i = 0;
-  const c = shell(`P${m} · Kuis`, `${phaseHeader(m, 6)}<div class="card" id="qz"></div>`);
+  const c = shell(`P${m} · Kuis`, `${actHeader(m, 'penutup', mt)}<a class="btn ghost sm" data-link href="/student/m/${m}/penutup" style="margin-bottom:1rem">← Kesimpulan & Refleksi</a><div class="card" id="qz"></div>`);
   const L = 'ABCD';
   const draw = () => {
     const done = res.sub && res.sub.status === 'submitted';
@@ -452,9 +529,9 @@ KB.route('/student/hasil', async () => {
   shell('Hasil Belajar', `<h1>Hasil Belajar</h1><p class="muted">Nilai formatif muncul setelah guru menilai. Nilai ini untuk umpan balik belajar.</p>
     ${[1, 2].map(m => {
       const mt = ov.meetings[m], sc = ov.scores.filter(s => s.meeting_no === m), pr = progressOf(mt);
-      const ind = sc.find(s => s.kind === 'lkpd_i');
+      const ind = sc.find(s => s.kind === 'lkpd_i'), vis = visibleActs(mt);
       return `<div class="card mt"><div class="row spread"><h2 style="margin:0">Pertemuan ${m} · ${CONTENT[m].title}</h2><span class="pill info">${pr.pct}% kegiatan selesai</span></div>
-        <table class="t mt">${ACTS.map(a => `<tr><td>${esc(a.label)}</td><td>${KB.statusPill(mt.subs[a.kind]?.status)}</td><td>${a.kind === 'quiz' && mt.subs.quiz?.auto_score != null ? `<b>${(+mt.subs.quiz.auto_score).toFixed(0)}</b> <small class="muted">(latihan)</small>` : ''}</td></tr>`).join('')}</table>
+        ${vis.length ? `<table class="t mt">${vis.map(a => `<tr><td>${esc(a.label)}</td><td>${KB.statusPill(mt.subs[a.kind]?.status)}</td><td>${a.kind === 'quiz' && mt.subs.quiz?.auto_score != null ? `<b>${(+mt.subs.quiz.auto_score).toFixed(0)}</b> <small class="muted">(latihan)</small>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted mt">Belum ada kegiatan yang dibuka guru.</p>'}
         <h4 class="mt">Penilaian guru</h4>${sc.length ? `<table class="t">${sc.map(s => `<tr><td>${label[s.kind]}</td><td><b>${s.value != null ? (+s.value).toFixed(0) : '—'}</b></td><td><small>${esc(s.feedback || '')}</small></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada penilaian.</p>'}
         ${ind ? `<h4 class="mt">Capaian indikator penalaran (LKPD individu)</h4>${[1, 2, 3, 4, 5].map(k => { const v = +(ind.data.items || {})[k] || 0; return `<div class="row" style="flex-wrap:nowrap;margin:.3rem 0"><span class="ind" style="min-width:52px">Ind. ${k}</span><div class="progress" style="flex:1"><i style="width:${v * 25}%"></i></div><b>${v}/4</b></div><small class="muted">${INDIKATOR[k]}</small>`; }).join('')}` : ''}
       </div>`;
@@ -464,12 +541,12 @@ KB.route('/student/hasil', async () => {
 /* ───────── Petunjuk & akun ───────── */
 KB.route('/student/petunjuk', async () => shell('Petunjuk Penggunaan', `<h1>Petunjuk Penggunaan</h1>
   <div class="grid g2">${[
-    ['Ikuti fase dari guru', 'Guru membuka setiap fase PBL sesuai jalannya kelas. Fase yang belum dibuka tampil terkunci dan terbuka otomatis.'],
-    ['Simpan dan kumpulkan', 'Tekan <b>Simpan</b> untuk menyimpan sementara. Tekan <b>Kumpulkan</b> bila sudah yakin — jawaban akan terkunci.'],
+    ['Ikuti arahan guru', 'Guru membuka kegiatan satu per satu. Saat guru membuka kegiatan baru, halamanmu berpindah otomatis. Kegiatan yang sudah ditutup guru tetap dapat kamu lihat.'],
+    ['Simpan dan kumpulkan', 'Tekan <b>Simpan</b> untuk menyimpan sementara (jawaban juga tersimpan otomatis). Tekan <b>Kumpulkan</b> bila sudah yakin — jawaban akan terkunci.'],
     ['LKPD kelompok', 'Hanya <b>Pencatat</b> yang menulis jawaban kelompok. Anggota lain melihat jawaban yang sama secara otomatis dan berdiskusi.'],
     ['Kartu petunjuk', 'Buka kartu hanya jika kelompok macet lebih dari 2 menit. Setiap pembukaan tercatat untuk guru.'],
     ['Presentasi', 'LKPD yang dikumpulkan langsung tampil di galeri. Beri tanggapan: "Kami setuju/tidak setuju dengan … karena …".'],
-    ['LKPD individu', 'Dikerjakan sendiri tanpa diskusi di Fase 5. Tuliskan alasanmu, bukan hanya angka.'],
+    ['LKPD individu', 'Dikerjakan sendiri tanpa diskusi. Tuliskan alasanmu, bukan hanya angka.'],
     ['Tema gelap', 'Tombol bulan/matahari di kanan atas mengganti tampilan terang dan gelap.'],
     ['Perangkat', 'KOMBINARA dapat dibuka di laptop, tablet, maupun HP.']
   ].map(([h, b]) => `<div class="card"><h3>${h}</h3><p class="muted" style="margin:0">${b}</p></div>`).join('')}</div>`));

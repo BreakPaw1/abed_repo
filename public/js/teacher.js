@@ -17,21 +17,76 @@ const NAV = KB.TNAV = () => [
 ];
 const shell = (t, h) => KB.shell(t, h, NAV());
 const mTabs = (base, m) => `<div class="steps-tabs">${[1, 2].map(x => `<a class="btn ${+m === x ? 'navy' : 'ghost'} sm" data-link href="${base}/${x}">Pertemuan ${x} · ${CONTENT[x].title}</a>`).join('')}</div>`;
-const phaseName = n => n < 0 ? 'Belum dimulai' : PHASES.find(p => p.no === n).label;
-const KINDS = { diagnostic: 'Diagnostik', pemantik: 'Pemantik', orientation: 'Langkah 1–2', group_orient: 'Dugaan kelompok', group_lkpd: 'LKPD kelompok', individual: 'LKPD individu', conclusion: 'Kesimpulan', reflection: 'Refleksi', quiz: 'Kuis' };
+/* Sintaks pembelajaran — informasi pengelolaan khusus guru (siswa tidak melihat fase/durasi). `stu` = nama kegiatan yang tampil di halaman siswa. */
+const PHASES = [
+  { key: 'pendahuluan', no: 0, label: 'Pendahuluan', short: 'Pendahuluan', minutes: 10, stu: 'Sapa & Pemantik' },
+  { key: 'orientasi', no: 1, label: 'Fase 1 · Orientasi pada Masalah', short: 'Orientasi', minutes: 6, stu: 'Memahami Masalah' },
+  { key: 'organisasi', no: 2, label: 'Fase 2 · Mengorganisasi Belajar', short: 'Organisasi', minutes: 4, stu: 'Kelompok & Dugaan' },
+  { key: 'investigasi', no: 3, label: 'Fase 3 · Penyelidikan Kelompok', short: 'Investigasi', minutes: 30, stu: 'Lembar Kerja Kelompok' },
+  { key: 'presentasi', no: 4, label: 'Fase 4 · Menyajikan Hasil Karya', short: 'Presentasi', minutes: 12, stu: 'Galeri & Tanggapan' },
+  { key: 'evaluasi', no: 5, label: 'Fase 5 · Analisis & Evaluasi', short: 'Evaluasi', minutes: 20, stu: 'Konsep & LKPD Individu' },
+  { key: 'penutup', no: 6, label: 'Penutup', short: 'Penutup', minutes: 8, stu: 'Kesimpulan & Refleksi' }
+];
+const ST = { locked: { en: 'Locked', id: 'Terkunci', cls: '' }, active: { en: 'Active', id: 'Berlangsung', cls: 'ok' }, completed: { en: 'Completed', id: 'Selesai', cls: 'info' } };
+const curName = m => m.current ? PHASES.find(p => p.key === m.current).label : 'Belum ada aktivitas aktif';
+const KINDS = { pemantik: 'Pemantik', orientation: 'Langkah 1–2', group_orient: 'Dugaan kelompok', group_lkpd: 'LKPD kelompok', individual: 'LKPD individu', conclusion: 'Kesimpulan', reflection: 'Refleksi', quiz: 'Kuis' };
 
-function phaseControl(m, phase) {
-  return `<div class="journey" style="grid-template-columns:repeat(4,minmax(0,1fr))">${[{ no: -1, short: 'Tutup', label: 'Belum dimulai' }, ...PHASES].map(p =>
-    `<button class="jstep ${p.no === phase ? 'now' : p.no < phase ? 'done' : ''}" data-phase="${p.no}" style="cursor:pointer;text-align:left;min-height:74px">
-      <span class="n">${p.no < 0 ? '—' : p.no === 0 ? 'Awal' : p.no === 6 ? 'Akhir' : 'Fase ' + p.no}</span><b>${esc(p.short)}</b>
-      <span class="st">${p.no === phase ? '● Dibuka sekarang' : p.no < phase ? '✓ Terbuka' : ''}</span></button>`).join('')}</div>
-    <small class="muted">Siswa dapat membuka fase yang sudah terbuka. Membuka sebuah fase otomatis membuka fase sebelumnya.</small>`;
+/* kendali manual: kegiatan yang menjadi ukuran progres tiap aktivitas */
+const ACT_KINDS = {
+  pendahuluan: { kinds: ['pemantik'], per: 'student' }, orientasi: { kinds: ['orientation'], per: 'student' },
+  organisasi: { kinds: ['group_orient'], per: 'group' }, investigasi: { kinds: ['group_lkpd'], per: 'group' },
+  evaluasi: { kinds: ['individual'], per: 'student' }, penutup: { kinds: ['conclusion', 'reflection'], per: 'student' }
+};
+const isDoneSub = x => x && (x.status === 'submitted' || x.status === 'reviewed');
+function progressOf(slug, d) {
+  const def = ACT_KINDS[slug]; if (!def) return null;
+  const list = def.per === 'group' ? d.groups.filter(g => g.members.length) : d.students;
+  return { k: list.filter(x => def.kinds.every(kd => isDoneSub((x.subs || []).find(s => s.kind === kd)))).length, n: list.length, unit: def.per === 'group' ? 'kelompok' : 'siswa' };
 }
-function bindPhase(root, m, after) {
-  $$('[data-phase]', root).forEach(b => b.onclick = async () => {
-    const p = +b.dataset.phase;
-    try { await KB.put('/api/t/state/' + m, { phase: p }); KB.toast(`Pertemuan ${m}: ${phaseName(p)} dibuka.`); after(); } catch (e) { KB.toast(e.message, true); }
+const miniBar = pr => pr ? `<div class="row" style="flex-wrap:nowrap;gap:.6rem;margin-top:.35rem"><div class="progress" style="flex:1;height:8px"><i style="width:${pr.n ? Math.round(pr.k / pr.n * 100) : 0}%"></i></div><small><b>${pr.k}</b>/${pr.n} ${pr.unit} mengumpulkan</small></div>` : '';
+function nextOf(acts, cur) {
+  const keys = PHASES.map(p => p.key);
+  let base = cur ? keys.indexOf(cur) : -1;
+  if (!cur) keys.forEach((k, i) => { if (acts[k] === 'completed') base = i; });
+  const k = keys.slice(base + 1).find(x => acts[x] === 'locked');
+  return k ? PHASES.find(p => p.key === k) : null;
+}
+function controlPanel(d) {
+  const acts = d.state.acts, cur = d.state.current, curP = PHASES.find(p => p.key === cur), nx = nextOf(acts, cur), pr = cur ? progressOf(cur, d) : null;
+  return `<div class="ctl-now ${cur ? 'on' : ''}"><div style="flex:1;min-width:240px"><span class="eyebrow">Sedang dibuka untuk siswa</span>
+      <h2>${curP ? esc(curP.label) : 'Belum ada aktivitas yang dibuka'}</h2>
+      <p class="muted" style="margin:0">${curP ? `Siswa melihat: <b>${esc(curP.stu)}</b>` : 'Siswa menunggu. Buka aktivitas untuk memulai kelas.'}</p>${miniBar(pr)}</div>
+    <div class="ctl-btns">
+      ${cur ? `<button class="btn big" data-adv>${icon('ff')} Selesaikan & Lanjutkan</button><small class="muted">${nx ? 'Berikutnya: ' + esc(nx.label) : 'Ini aktivitas terakhir.'}</small>
+        <button class="btn ghost" data-st="completed" data-slug="${cur}">${icon('pause')} Selesaikan saja</button>`
+      : nx ? `<button class="btn big" data-adv>${icon('play')} Buka: ${esc(nx.label)}</button>` : ''}
+      <button class="btn ghost sm" data-reset>${icon('lock')} Kunci semua</button></div></div>
+    <div class="act-list">${PHASES.map((p, i) => { const st = acts[p.key];
+      return `<div class="act-row s-${st}"><span class="ar-n">${i + 1}</span>
+        <div class="ar-main"><b>${esc(p.label)}</b><small class="muted">Siswa melihat: ${esc(p.stu)} · panduan ±${p.minutes} menit</small>${st !== 'locked' ? miniBar(progressOf(p.key, d)) : ''}</div>
+        <span class="pill ${ST[st].cls}">${ST[st].en} · ${ST[st].id}</span>
+        <div class="ar-btns">${st === 'locked' ? `<button class="btn sm" data-st="active" data-slug="${p.key}">${icon('unlock')} Buka</button>`
+          : st === 'active' ? `<button class="btn sm ghost" data-st="completed" data-slug="${p.key}">Selesaikan</button>`
+          : `<button class="btn sm ghost" data-st="active" data-slug="${p.key}">${icon('rotate')} Buka kembali</button><button class="btn sm ghost" data-st="locked" data-slug="${p.key}">Kunci</button>`}</div></div>`; }).join('')}</div>
+    <small class="muted">Kendali sepenuhnya di tangan guru: siswa hanya dapat mengakses aktivitas berstatus Active (dan melihat yang Completed). Tidak ada perpindahan otomatis berdasarkan waktu.</small>`;
+}
+function bindControl(root, m, d, refresh) {
+  const run = async (fn, msg) => { try { await fn(); if (msg) KB.toast(msg); } catch (e) { KB.toast(e.message, true); } refresh(); };
+  const acts = d.state.acts, cur = d.state.current;
+  const adv = $('[data-adv]', root);
+  if (adv) adv.onclick = () => {
+    const pr = cur ? progressOf(cur, d) : null;
+    if (pr && pr.n && pr.k < pr.n && !confirm(`Baru ${pr.k} dari ${pr.n} ${pr.unit} yang mengumpulkan. Tetap selesaikan dan lanjutkan?`)) return;
+    run(async () => { const r = await KB.post('/api/t/advance/' + m); KB.toast(r.opened ? 'Dibuka untuk siswa: ' + PHASES.find(p => p.key === r.opened).stu : 'Aktivitas diselesaikan.'); });
+  };
+  $$('[data-st]', root).forEach(b => b.onclick = () => {
+    const slug = b.dataset.slug, st = b.dataset.st, idx = PHASES.findIndex(p => p.key === slug);
+    if (st === 'active' && PHASES.slice(0, idx).some(p => acts[p.key] === 'locked') && !confirm('Ada aktivitas sebelumnya yang belum dibuka. Tetap buka aktivitas ini?')) return;
+    if (st === 'locked' && !confirm('Kunci kembali aktivitas ini? Siswa tidak akan melihatnya lagi.')) return;
+    run(() => KB.put(`/api/t/activity/${m}/${slug}`, { status: st }), `${PHASES[idx].short}: ${ST[st].id}.`);
   });
+  const rs = $('[data-reset]', root);
+  if (rs) rs.onclick = () => { if (confirm('Kunci semua aktivitas Pertemuan ' + m + '? Siswa akan kembali menunggu.')) run(() => KB.post('/api/t/activity-reset/' + m), 'Semua aktivitas dikunci.'); };
 }
 
 /* ───────── Dasbor ───────── */
@@ -45,7 +100,7 @@ KB.route('/teacher', async () => {
       <div class="card stat"><b>${o.groups}</b><span>Kelompok</span></div>
       <div class="card stat"><b>${cnt(1, 'group_lkpd', ['submitted', 'reviewed'])}/${o.groups}</b><span>LKPD-K1 dikumpulkan</span></div>
       <div class="card stat"><b>${cnt(1, 'individual', ['submitted', 'reviewed'])}/${o.students}</b><span>LKPD-I1 dikumpulkan</span></div></div>
-    <div class="grid g2 mt">${[1, 2].map(m => `<div class="card"><div class="row spread"><h3 style="margin:0">Pertemuan ${m} · ${CONTENT[m].title}</h3><span class="pill info">${esc(phaseName(o.meetings[m].phase))}</span></div>
+    <div class="grid g2 mt">${[1, 2].map(m => `<div class="card"><div class="row spread"><h3 style="margin:0">Pertemuan ${m} · ${CONTENT[m].title}</h3><span class="pill info">${esc(curName(o.meetings[m]))}</span></div>
       <table class="t mt">${Object.entries(KINDS).map(([k, l]) => `<tr><td>${l}</td><td style="text-align:right"><b>${cnt(m, k, ['submitted', 'reviewed'])}</b> <small class="muted">dikumpulkan</small> · ${cnt(m, k, ['saved'])} <small class="muted">tersimpan</small></td></tr>`).join('')}</table>
       <p class="muted" style="font-size:.85rem">${o.meetings[m].assigned} siswa sudah masuk kelompok.</p>
       <a class="btn" data-link href="/teacher/kelas/${m}">${icon('play')} Kendali kelas</a></div>`).join('')}</div>
@@ -60,11 +115,11 @@ KB.route('/teacher', async () => {
 KB.route('/teacher/kelas/:m', async ({ m }) => {
   if (!CONTENT[m]) return KB.go('/teacher');
   shell('Kendali Kelas', '<div class="spinner"></div>');
-  const c = shell(`Kendali Kelas · Pertemuan ${m}`, `${mTabs('/teacher/kelas', m)}<div class="card"><div class="row spread"><h3 style="margin:0">Fase yang dibuka untuk siswa</h3><span id="live" class="pill ok">● Pemantauan langsung (5 dtk)</span></div><div id="pc" class="mt"></div></div>
+  const c = shell(`Kendali Kelas · Pertemuan ${m}`, `${mTabs('/teacher/kelas', m)}<div class="card ctl"><div class="row spread"><h3 style="margin:0">Kendali aktivitas siswa</h3><span id="live" class="pill ok">● Sinkron langsung (4 dtk)</span></div><div id="pc" class="mt"></div></div>
     <div class="card mt"><h3>Kelompok</h3><div id="gt" class="scroll-x"></div></div><div class="card mt"><h3>Siswa</h3><div id="st" class="scroll-x"></div></div>`);
   const draw = async () => {
     const d = await KB.get('/api/t/monitor/' + m);
-    $('#pc', c).innerHTML = phaseControl(m, d.state.phase); bindPhase(c, m, draw);
+    $('#pc', c).innerHTML = controlPanel(d); bindControl($('#pc', c), m, d, draw);
     const gk = ['group_orient', 'group_lkpd'];
     $('#gt', c).innerHTML = d.groups.length ? `<table class="t"><tr><th>Kelompok</th><th>Anggota & peran</th>${gk.map(k => `<th>${KINDS[k]}</th>`).join('')}<th>Kartu petunjuk</th><th>Nilai</th><th></th></tr>
       ${d.groups.map(g => { const sc = d.scores.find(s => s.kind === 'lkpd_k' && s.target_key === 'g:' + g.id);
@@ -72,12 +127,12 @@ KB.route('/teacher/kelas/:m', async ({ m }) => {
         ${gk.map(k => { const s = g.subs.find(x => x.kind === k); return `<td>${KB.statusPill(s?.status)}${s ? `<br><small class="muted">${KB.fmtTime(s.updated_at)}</small>` : ''}</td>`; }).join('')}
         <td>${g.hints.map(h => `<span class="pill warn" title="${KB.fmtTime(h.opened_at)}">${h.code}</span>`).join(' ') || '<small class="muted">—</small>'}</td>
         <td>${sc && sc.value != null ? (+sc.value).toFixed(0) : '—'}</td><td><a class="btn ghost sm" data-link href="/teacher/nilai/${m}/g:${g.id}">Lihat</a></td></tr>`; }).join('')}</table>` : '<div class="empty">Belum ada kelompok.</div>';
-    const uk = ['diagnostic', 'pemantik', 'orientation', 'individual', 'conclusion', 'reflection', 'quiz'];
+    const uk = ['pemantik', 'orientation', 'individual', 'conclusion', 'reflection', 'quiz'];
     $('#st', c).innerHTML = d.students.length ? `<table class="t"><tr><th>Nama</th>${uk.map(k => `<th>${KINDS[k]}</th>`).join('')}<th></th></tr>${d.students.map(s => `<tr><td>${esc(s.name)}</td>${uk.map(k => {
       const x = s.subs.find(y => y.kind === k); return `<td title="${x ? x.status : 'belum'}">${!x ? '<span class="muted">—</span>' : x.status === 'submitted' || x.status === 'reviewed' ? `<span style="color:var(--ok);font-weight:800">✓</span>${k === 'quiz' && x.auto_score != null ? ` <small>${(+x.auto_score).toFixed(0)}</small>` : ''}` : '<span class="pill info">simpan</span>'}</td>`; }).join('')}
       <td><a class="btn ghost sm" data-link href="/teacher/nilai/${m}/u:${s.id}">Lihat</a></td></tr>`).join('')}</table>` : '<div class="empty">Belum ada siswa.</div>';
   };
-  await draw(); KB.poll(draw, 5000);
+  await draw(); KB.poll(draw, 4000);
 });
 
 /* ───────── Siswa ───────── */
@@ -113,13 +168,13 @@ KB.route('/teacher/kelompok/:m', async ({ m }) => {
   const d = await KB.get('/api/t/groups/' + m);
   const all = [...d.groups.flatMap(g => g.members.map(x => ({ ...x, gid: g.id }))), ...d.unassigned.map(x => ({ ...x, gid: null, role: null }))].sort((a, b) => a.name.localeCompare(b.name));
   const c = shell(`Kelompok & Peran · Pertemuan ${m}`, `${mTabs('/teacher/kelompok', m)}
-    <div class="callout" style="margin-bottom:1rem">${m == 1 ? 'Bentuk kelompok heterogen 4 orang berdasarkan hasil diagnostik. Setiap kelompok memuat minimal satu siswa yang menjawab benar butir aturan perkalian.' : 'Pertemuan 2 memakai kelompok Pertemuan 1 (disusun ulang bila perlu berdasarkan skor LKPD-I1) dan peran digilir.'}
+    <div class="callout" style="margin-bottom:1rem">${m == 1 ? 'Bentuk kelompok heterogen 4 orang berdasarkan pengamatan dan asesmen diagnostik yang Anda lakukan sendiri (tidak ada di website siswa).' : 'Pertemuan 2 memakai kelompok Pertemuan 1 (disusun ulang bila perlu berdasarkan skor LKPD-I1) dan peran digilir.'}
       Peran: Pencatat, Pemeriksa, Penyaji, Pengatur Waktu. <b>Setiap kelompok wajib punya satu Pencatat</b> (hanya Pencatat yang menulis LKPD kelompok).</div>
-    <div class="grid g2"><div class="card"><h3>Buat kelompok</h3><form id="ng" class="row"><input name="n" type="text" placeholder="mis. Kelompok 1" required style="flex:1"><button class="btn">Tambah</button></form>
+    <div class="grid"><div class="card"><h3>Buat kelompok</h3><form id="ng" class="row"><input name="n" type="text" placeholder="mis. Kelompok 1" required style="flex:1"><button class="btn">Tambah</button></form>
       ${m == 2 ? '<button class="btn ghost mt" id="cp">Salin dari Pertemuan 1 & gilir peran</button>' : ''}
       <div class="mt">${d.groups.map(g => { const roles = g.members.map(x => x.role); const pc = roles.filter(r => r === 'Pencatat').length;
         return `<div class="resp row spread"><div><b>${esc(g.name)}</b> · ${g.members.length} anggota ${pc === 1 ? '' : `<span class="pill hot">${pc ? 'Pencatat lebih dari satu' : 'belum ada Pencatat'}</span>`}</div>${g.members.length ? '' : `<button class="btn ghost sm" data-dg="${g.id}">Hapus</button>`}</div>`; }).join('') || '<p class="muted">Belum ada kelompok.</p>'}</div></div>
-    <div class="card"><h3>Diagnostik (rekap singkat)</h3><div id="dg"><div class="spinner"></div></div></div></div>
+    </div>
     <div class="card mt scroll-x"><h3>Penempatan siswa</h3><table class="t"><tr><th>Siswa</th><th>Kelompok</th><th>Peran</th></tr>
       ${all.map(s => `<tr data-u="${s.id}"><td>${esc(s.name)}</td><td><select data-g aria-label="Kelompok ${esc(s.name)}"><option value="">— belum —</option>${d.groups.map(g => `<option value="${g.id}" ${g.id === s.gid ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></td>
       <td><select data-r aria-label="Peran ${esc(s.name)}"><option value="">—</option>${ROLES.map(r => `<option ${r === s.role ? 'selected' : ''}>${r}</option>`).join('')}</select></td></tr>`).join('') || '<tr><td colspan="3" class="empty">Tambahkan siswa terlebih dahulu.</td></tr>'}</table></div>`);
@@ -130,32 +185,22 @@ KB.route('/teacher/kelompok/:m', async ({ m }) => {
     try { await KB.put('/api/t/members/' + m, { user_id: +tr.dataset.u, group_id: +$('[data-g]', tr).value || null, role: $('[data-r]', tr).value || null }); KB.toast('Tersimpan.'); }
     catch (e) { KB.toast(e.message, true); }
   }));
-  const mon = await KB.get('/api/t/monitor/' + m);
-  const diag = mon.students.map(s => ({ s, sub: s.subs.find(x => x.kind === 'diagnostic') })).filter(x => x.sub);
-  $('#dg', c).innerHTML = diag.length ? `<p class="muted" style="font-size:.85rem">${diag.length} siswa sudah menjawab. Buka detail siswa untuk membaca jawaban.</p>
-    <a class="btn ghost sm" data-link href="/teacher/jawaban/${m}?tab=diagnostik">Lihat rekap jawaban diagnostik</a>` : '<p class="muted">Belum ada jawaban diagnostik.</p>';
 });
 
 /* ───────── Jawaban & penilaian ───────── */
 KB.route('/teacher/jawaban/:m', async ({ m }) => {
   if (!CONTENT[m]) return KB.go('/teacher');
   shell('Jawaban', '<div class="spinner"></div>');
-  const tab = new URLSearchParams(location.search).get('tab') || 'kelompok';
+  const tabQ = new URLSearchParams(location.search).get('tab');
+  const tab = tabQ === 'individu' ? 'individu' : 'kelompok';
   const d = await KB.get('/api/t/monitor/' + m);
-  const keys = await KB.get('/api/t/keys/' + m);
   const sc = (kind, key) => { const s = d.scores.find(x => x.kind === kind && x.target_key === key); return s && s.value != null ? (+s.value).toFixed(0) : '—'; };
-  const T = ['kelompok', 'individu', 'diagnostik'];
+  const T = ['kelompok', 'individu'];
   let body = '';
   if (tab === 'kelompok') body = `<table class="t"><tr><th>Kelompok</th><th>LKPD-${CONTENT[m].code}</th><th>Nilai LKPD</th><th>Presentasi</th><th></th></tr>${d.groups.map(g => { const s = g.subs.find(x => x.kind === 'group_lkpd');
     return `<tr><td><b>${esc(g.name)}</b></td><td>${KB.statusPill(s?.status)}</td><td>${sc('lkpd_k', 'g:' + g.id)}</td><td>${sc('presentation', 'g:' + g.id)}</td><td><a class="btn sm" data-link href="/teacher/nilai/${m}/g:${g.id}">Periksa & nilai</a></td></tr>`; }).join('')}</table>`;
   else if (tab === 'individu') body = `<table class="t"><tr><th>Siswa</th><th>LKPD-${CONTENT[m].individu.code}</th><th>Nilai</th><th>Kolaborasi</th><th></th></tr>${d.students.map(s => { const x = s.subs.find(y => y.kind === 'individual');
     return `<tr><td>${esc(s.name)}</td><td>${KB.statusPill(x?.status)}${x?.submitted_at ? `<br><small class="muted">${KB.fmtTime(x.submitted_at)}</small>` : ''}</td><td>${sc('lkpd_i', 'u:' + s.id)}</td><td>${sc('collab', 'u:' + s.id)}</td><td><a class="btn sm" data-link href="/teacher/nilai/${m}/u:${s.id}">Periksa & nilai</a></td></tr>`; }).join('')}</table>`;
-  else {
-    const rows = await Promise.all(d.students.filter(s => s.subs.some(x => x.kind === 'diagnostic')).map(s => KB.get(`/api/t/sub/${m}/diagnostic/u:${s.id}`).then(r => ({ s, data: r.sub?.data || {} }))));
-    body = `<table class="t"><tr><th>Siswa</th>${CONTENT[m].diagnostik.map((q, i) => `<th>D${i + 1}<br><span style="text-transform:none;font-weight:600">Kunci: ${esc(keys.diagnostik[i].key)}</span></th>`).join('')}</tr>
-      ${rows.map(r => `<tr><td>${esc(r.s.name)}</td>${[1, 2, 3].map(i => `<td><small>${esc(r.data['D' + i] || '—')}</small></td>`).join('')}</tr>`).join('') || '<tr><td colspan="4" class="empty">Belum ada jawaban.</td></tr>'}</table>
-      <p class="muted mt" style="font-size:.85rem">Modul: jika lebih dari sepertiga kelas keliru pada butir aturan perkalian, bahas singkat dengan kartu P0.</p>`;
-  }
   shell(`Jawaban · Pertemuan ${m}`, `${mTabs('/teacher/jawaban', m)}<div class="steps-tabs">${T.map(t => `<a class="btn ${t === tab ? 'navy' : 'ghost'} sm" data-link href="/teacher/jawaban/${m}?tab=${t}">${t[0].toUpperCase() + t.slice(1)}</a>`).join('')}</div><div class="card scroll-x">${body}</div>`);
 });
 
@@ -208,7 +253,7 @@ KB.route('/teacher/nilai/:m/:owner', async ({ m, owner }) => {
     if ($('#reo', c)) $('#reo', c).onclick = async () => { if (!confirm('Buka kembali LKPD ini? Kelompok dapat mengubah dan mengumpulkan ulang.')) return; await KB.put(`/api/t/sub/${s.id}/reopen`); KB.render(); };
     KB.math(c);
   } else {
-    const kinds = ['diagnostic', 'pemantik', 'orientation', 'individual', 'conclusion', 'reflection', 'quiz'];
+    const kinds = ['pemantik', 'orientation', 'individual', 'conclusion', 'reflection', 'quiz'];
     const subs = Object.fromEntries(await Promise.all(kinds.map(k => KB.get(`/api/t/sub/${m}/${k}/${owner}`).then(r => [k, r]))));
     const ind = subs.individual, I = C.individu, u = ind.user;
     const simple = (k, items) => subs[k].sub ? items.map(it => KB.answerView(it, subs[k].sub.data[it.id])).join('') : '<p class="muted">Belum ada jawaban.</p>';
@@ -217,8 +262,7 @@ KB.route('/teacher/nilai/:m/:owner', async ({ m, owner }) => {
       ${ind.sub && ['submitted', 'reviewed'].includes(ind.sub.status) ? `<small class="muted">Dikumpulkan ${KB.fmtTime(ind.sub.submitted_at)}</small> <button class="btn ghost sm" id="reo">Buka kembali (remedial)</button>` : ''}</div>
       <div class="layout-2 mt"><div><div class="card"><h3>LKPD-${I.code} · ${esc(I.title)}</h3><div class="callout mint"><i>${esc(I.context)}</i></div>
         ${I.items.map(it => KB.answerView(it, ind.sub?.data[it.id]) + `<div class="key"><b>Kunci:</b> ${esc(keys.rubricI.find(r => r.id === it.id).key)}</div>`).join('')}</div>
-        <details class="card mt"><summary style="cursor:pointer;font-weight:700">Jawaban lain (diagnostik, Langkah 1–2, kesimpulan, refleksi, kuis)</summary>
-          <h4 class="mt">Diagnostik</h4>${simple('diagnostic', C.diagnostik.map((q, i) => ({ id: 'D' + (i + 1), q })))}
+        <details class="card mt"><summary style="cursor:pointer;font-weight:700">Jawaban lain (pemantik, Langkah 1–2, kesimpulan, refleksi, kuis)</summary>
           <h4 class="mt">Pemantik</h4>${simple('pemantik', C.pemantik.map((q, i) => ({ id: 'Q' + (i + 1), q })))}
           <h4 class="mt">Langkah 1–2 (individu)</h4>${simple('orientation', C.orientasi.flatMap(x => x.items))}
           <h4 class="mt">Kesimpulan</h4>${simple('conclusion', [{ id: 'K', q: C.kesimpulanQ }])}

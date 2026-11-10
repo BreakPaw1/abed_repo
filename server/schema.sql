@@ -27,12 +27,21 @@ CREATE TABLE IF NOT EXISTS group_members (
   FOREIGN KEY (group_id) REFERENCES kgroups(id) ON DELETE CASCADE
 );
 
--- Fase yang dibuka guru untuk kelas
+-- Status presentasi kelas (kolom phase dipertahankan demi kompatibilitas; kendali utama ada di activity_state)
 CREATE TABLE IF NOT EXISTS class_state (
   meeting_no TINYINT PRIMARY KEY,
   phase TINYINT NOT NULL DEFAULT -1,
   presenting_group_id INT NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- Kendali manual guru: status tiap aktivitas per pertemuan (locked | active | completed)
+CREATE TABLE IF NOT EXISTS activity_state (
+  meeting_no TINYINT NOT NULL,
+  slug VARCHAR(20) NOT NULL,
+  status ENUM('locked','active','completed') NOT NULL DEFAULT 'locked',
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (meeting_no, slug)
 );
 
 -- Semua jawaban siswa. owner_key = 'u:<user_id>' (individu) atau 'g:<group_id>' (kelompok)
