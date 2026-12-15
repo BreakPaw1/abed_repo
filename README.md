@@ -2,6 +2,8 @@
 Media pembelajaran interaktif Kombinatorika berbasis **Problem Based Learning** (Arends, 2012) untuk kelas XII-7 SMA Negeri 8 Medan.
 Isi pembelajaran (masalah, LKPD-K1/K2, LKPD-I1/I2, kartu petunjuk P1–P6, diagnostik, kuis, refleksi, rubrik) diambil persis dari Modul Ajar Pertemuan 1 & 2.
 
+Revisi 15 Desember 2026 (komentar validator media): stepper fase PBL di setiap halaman, struktur PBL eksplisit, dasbor guru ditulis ulang, Kalkulator Kombinatorika 6 mode, dan menu Studi Kasus Kontekstual. Rincian: **REVISI.md**.
+
 Teknologi: HTML, CSS, JavaScript (sesuai variabel penelitian) · Node.js/Express · MySQL · KaTeX.
 
 ## Menjalankan di komputer

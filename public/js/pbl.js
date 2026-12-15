@@ -1,0 +1,91 @@
+/* KOMBINARA — struktur PBL (Arends, 2012) yang dipakai bersama oleh halaman siswa dan guru,
+   serta bank studi kasus kontekstual. Revisi validator media (Desember 2026):
+   - struktur PBL ditampilkan eksplisit di setiap halaman kegiatan (stepper fase);
+   - alokasi waktu sama dengan Modul Ajar revisi (Pendahuluan 10, Inti 70, Penutup 10 menit);
+   - studi kasus dibuat spesifik dengan konteks sekolah dan kota Medan. */
+window.PBL = [
+  { key: 'pendahuluan', no: 0, phase: 'Pendahuluan', name: 'Sapa & Pemantik', minutes: 10,
+    goal: 'Mengaktifkan pengetahuan awal (aturan perkalian, faktorial) dan mengenalkan tujuan belajar.',
+    student: 'Menjawab pertanyaan pemantik dan membaca tujuan pembelajaran.' },
+  { key: 'orientasi', no: 1, phase: 'Fase 1 · Orientasi pada Masalah', short: 'Orientasi', name: 'Memahami Masalah', minutes: 7,
+    goal: 'Siswa dihadapkan pada masalah nyata sebelum mengenal rumus.',
+    student: 'Membaca masalah, menulis yang diketahui dan ditanya, lalu menulis dugaan sendiri.' },
+  { key: 'organisasi', no: 2, phase: 'Fase 2 · Mengorganisasi Siswa untuk Belajar', short: 'Organisasi', name: 'Kelompok & Dugaan', minutes: 5,
+    goal: 'Siswa bekerja dalam kelompok dengan peran yang jelas.',
+    student: 'Mengenal peran, membandingkan dugaan anggota, dan menyepakati dugaan kelompok.' },
+  { key: 'investigasi', no: 3, phase: 'Fase 3 · Membimbing Penyelidikan Kelompok', short: 'Penyelidikan', name: 'Lembar Kerja Kelompok', minutes: 30,
+    goal: 'Kelompok menyelidiki kasus kecil, menemukan pola, dan merumuskan aturan.',
+    student: 'Mengerjakan LKPD kelompok Langkah 3–6 dengan alat eksplorasi dan kartu petunjuk.' },
+  { key: 'presentasi', no: 4, phase: 'Fase 4 · Mengembangkan dan Menyajikan Hasil Karya', short: 'Presentasi', name: 'Galeri & Tanggapan', minutes: 10,
+    goal: 'Hasil penyelidikan disajikan dan ditanggapi kelompok lain.',
+    student: 'Mengunggah LKPD, presentasi, dan memberi tanggapan "Kami setuju/tidak setuju dengan … karena …".' },
+  { key: 'evaluasi', no: 5, phase: 'Fase 5 · Menganalisis dan Mengevaluasi Proses Pemecahan Masalah', short: 'Evaluasi', name: 'Konsep & LKPD Individu', minutes: 18,
+    goal: 'Guru dan siswa menelusuri strategi, meluruskan miskonsepsi, dan menamai konsep.',
+    student: 'Membandingkan strategi, mencatat konsep, lalu mengerjakan LKPD individu (10 menit).' },
+  { key: 'penutup', no: 6, phase: 'Penutup', name: 'Kesimpulan & Refleksi', minutes: 10,
+    goal: 'Menyimpulkan, merefleksikan, dan memberi latihan mandiri.',
+    student: 'Menulis kesimpulan dan refleksi, lalu mengerjakan kuis latihan.' }
+];
+window.PBL_BY = Object.fromEntries(PBL.map(p => [p.key, p]));
+window.PBL_STATUS = { locked: 'Terkunci', active: 'Sedang berlangsung', completed: 'Selesai' };
+
+/* Bank studi kasus kontekstual (pengayaan; tidak dinilai dan tidak dipakai sebagai data penelitian).
+   Setiap kasus memakai konteks yang dikenal siswa SMA Negeri 8 Medan. `type`: P = urutan penting, C = urutan tidak penting. */
+window.CASES = [
+  { id: 'K1', meet: 1, type: 'P', title: 'Formasi Pengibar Bendera', place: 'Upacara hari Senin',
+    text: 'Pada upacara hari Senin di SMA Negeri 8 Medan, 3 petugas pengibar bendera berdiri di posisi kiri (pembawa), tengah (pengerek), dan kanan (pembentang). Pembina Paskibra memilih dari 7 anggota yang sudah berlatih.',
+    ask: 'Ada berapa susunan petugas pengibar bendera yang mungkin?',
+    swap: 'Jika Rina dan Doni bertukar posisi kiri dan tengah, apakah tugas mereka berubah?',
+    steps: ['Ya, tugas berubah, jadi urutan (posisi) penting → permutasi.', 'Kotak posisi: kiri 7 pilihan, tengah 6, kanan 5.', '$P(7,3) = 7 \\times 6 \\times 5 = 210$ susunan.'],
+    n: 7, r: 3 },
+  { id: 'K2', meet: 1, type: 'P', title: 'Kode Loker Perpustakaan', place: 'Perpustakaan sekolah',
+    text: 'Loker tas di perpustakaan sekolah dikunci dengan kode 4 digit berbeda yang disusun dari angka 1–9. Pustakawan ingin tahu apakah kode itu cukup aman.',
+    ask: 'Ada berapa kode loker yang mungkin?',
+    swap: 'Apakah kode 2-5-1-3 sama dengan 5-2-1-3?',
+    steps: ['Tidak sama, urutan angka menentukan kode → permutasi.', 'Digit 1: 9 pilihan, digit 2: 8, digit 3: 7, digit 4: 6.', '$P(9,4) = 9 \\times 8 \\times 7 \\times 6 = 3.024$ kode.'],
+    n: 9, r: 4 },
+  { id: 'K3', meet: 1, type: 'P', title: 'Juara Lomba Class Meeting', place: 'Class meeting akhir semester',
+    text: 'Lomba futsal class meeting diikuti 8 kelas XII. Panitia OSIS menyiapkan piala Juara 1, Juara 2, dan Juara 3.',
+    ask: 'Ada berapa kemungkinan susunan juara?',
+    swap: 'Jika XII-7 juara 1 dan XII-3 juara 2 ditukar, apakah hasilnya sama?',
+    steps: ['Berbeda, peringkat menentukan piala → permutasi.', 'Juara 1: 8 pilihan, Juara 2: 7, Juara 3: 6.', '$P(8,3) = 8 \\times 7 \\times 6 = 336$ susunan.'],
+    n: 8, r: 3 },
+  { id: 'K4', meet: 1, type: 'P', title: 'Urutan Penampil Pentas Seni', place: 'Pentas seni sekolah',
+    text: 'Lima kelompok (paduan suara, tari Tor-Tor, band, puisi, dan drama) akan tampil satu per satu pada pentas seni. Semua kelompok tampil.',
+    ask: 'Ada berapa urutan tampil yang mungkin?',
+    swap: 'Jika tari Tor-Tor dan band bertukar urutan, apakah susunan acaranya berubah?',
+    steps: ['Berubah → urutan penting → permutasi dengan $r = n$.', 'Urutan 1: 5 pilihan, lalu 4, 3, 2, 1.', '$P(5,5) = 5! = 120$ urutan.'],
+    n: 5, r: 5 },
+  { id: 'K5', meet: 2, type: 'C', title: 'Utusan Rapat OSIS', place: 'Rapat OSIS',
+    text: 'Pembina OSIS meminta kelas XII-7 mengirim 3 utusan setara (tanpa jabatan) dari 6 siswa yang mendaftar ke rapat persiapan HUT sekolah.',
+    ask: 'Ada berapa kemungkinan kelompok utusan?',
+    swap: 'Jika urutan nama Ani dan Budi dalam daftar ditukar, apakah utusannya berubah?',
+    steps: ['Tidak berubah, utusan setara → urutan tidak penting → kombinasi.', 'Jika berjabatan ada $P(6,3) = 120$ susunan; setiap kelompok 3 orang terhitung $3! = 6$ kali.', '$C(6,3) = 120 : 6 = 20$ kelompok.'],
+    n: 6, r: 3 },
+  { id: 'K6', meet: 2, type: 'C', title: 'Tim Olimpiade Matematika', place: 'Seleksi OSN tingkat Kota Medan',
+    text: 'Guru matematika memilih 4 siswa dari 10 siswa terbaik untuk mewakili sekolah pada seleksi OSN Matematika tingkat Kota Medan. Semua anggota tim berstatus sama.',
+    ask: 'Ada berapa susunan tim yang mungkin?',
+    swap: 'Apakah tim {Sari, Tono, Uli, Vina} berbeda dengan {Vina, Uli, Tono, Sari}?',
+    steps: ['Sama, anggotanya sama → kombinasi.', '$C(10,4) = \\frac{10 \\times 9 \\times 8 \\times 7}{4!} = \\frac{5.040}{24}$.', '$C(10,4) = 210$ tim.'],
+    n: 10, r: 4 },
+  { id: 'K7', meet: 2, type: 'C', title: 'Menu Paket Kantin', place: 'Kantin sekolah',
+    text: 'Kantin sekolah menjual 7 jenis lauk (ayam penyet, ikan arsik, tempe, telur balado, sambal teri, rendang, dan perkedel). Paket hemat berisi nasi dengan 2 lauk berbeda.',
+    ask: 'Ada berapa macam paket hemat?',
+    swap: 'Apakah paket "rendang + tempe" sama dengan "tempe + rendang"?',
+    steps: ['Sama → urutan tidak penting → kombinasi.', 'Pasangan berurutan ada $7 \\times 6 = 42$, setiap paket terhitung $2! = 2$ kali.', '$C(7,2) = 21$ paket.'],
+    n: 7, r: 2 },
+  { id: 'K8', meet: 2, type: 'C', title: 'Jabat Tangan Rapat Kepala Sekolah', place: 'Musyawarah kepala sekolah se-Kota Medan',
+    text: 'Pada pertemuan musyawarah, 12 kepala sekolah saling berjabat tangan tepat satu kali.',
+    ask: 'Ada berapa jabat tangan?',
+    swap: 'Apakah jabat tangan A–B sama dengan B–A?',
+    steps: ['Sama, satu jabat tangan melibatkan 2 orang tanpa urutan → kombinasi.', '$C(12,2) = \\frac{12 \\times 11}{2}$.', '$C(12,2) = 66$ jabat tangan.'],
+    n: 12, r: 2 },
+  { id: 'K9', meet: 2, type: 'PC', title: 'Pengurus atau Panitia?', place: 'Panitia HUT SMA Negeri 8 Medan',
+    text: 'Dari 9 siswa relawan akan dibentuk (a) Ketua, Sekretaris, dan Bendahara panitia HUT sekolah, dan (b) pada kesempatan lain, 3 orang seksi dokumentasi yang tugasnya sama.',
+    ask: 'Bandingkan banyak cara (a) dan (b). Mengapa (a) tepat 6 kali (b)?',
+    swap: 'Lakukan uji tukar pada (a) dan (b). Mana yang berubah jika dua orang bertukar?',
+    steps: ['(a) berubah → permutasi: $P(9,3) = 504$.', '(b) tidak berubah → kombinasi: $C(9,3) = 84$.', '$504 : 84 = 6 = 3!$, karena setiap kelompok 3 orang dapat diberi jabatan dengan $3!$ cara: $P(n,r) = r! \\times C(n,r)$.'],
+    n: 9, r: 3 }
+];
+
+window.KB && (KB.pblMark = p => p.no >= 1 && p.no <= 5 ? p.no : p.key === 'penutup' ? '★' : '•');

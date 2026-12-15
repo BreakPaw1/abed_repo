@@ -271,7 +271,7 @@ app.get('/api/state/:m', auth(), wrap(async (req, res) => {
 const T = auth('teacher');
 app.get('/api/t/overview', T, wrap(async (req, res) => {
   const [{ students }] = await q("SELECT COUNT(*) students FROM users WHERE role='student'");
-  const [{ groups }] = await q('SELECT COUNT(*) AS `groups` FROM kgroups');
+  const [{ groups }] = await q('SELECT COUNT(*) groups FROM kgroups');
   const out = { students, groups, meetings: {} };
   for (const m of MEETINGS) {
     const st = await state(m);

@@ -32,8 +32,8 @@ KB.route('/', async () => {
   $('#app').dataset.role = '';
   $('#app').innerHTML = `<div class="page-enter">
     <nav class="land-nav"><a class="brand" href="/" data-link style="color:var(--head)">${KB.logo(38)}<span><b style="color:var(--head)">KOMBINARA</b></span></a>
-      <div class="row"><button class="icon-btn theme-ic" id="th" aria-label="Ganti tema">${icon(KB.theme() === 'dark' ? 'sun' : 'moon')}</button><a class="btn" data-link href="${go}">${me ? 'Buka dasbor' : 'Masuk'}</a></div></nav>
-    <section class="hero"><div><span class="eyebrow">Interactive Combinatorics Learning Experience</span>
+      <div class="row"><button class="icon-btn theme-ic" id="th" aria-label="Ganti tema">${icon(KB.theme() === 'dark' ? 'sun' : 'moon')}</button><a class="btn" data-link href="${go}">${me ? 'Buka Dasbor' : 'Masuk'}</a></div></nav>
+    <section class="hero"><div><span class="eyebrow">Media Pembelajaran Interaktif Kombinatorika</span>
       <h1>Think Beyond <em>Possibilities.</em></h1>
       <p class="lead">KOMBINARA adalah media pembelajaran digital Kombinatorika berbasis <b>Problem Based Learning</b> untuk kelas XII. Kamu menyelidiki masalah nyata bersama kelompok, menemukan sendiri cara menghitung permutasi dan kombinasi, lalu mempertanggungjawabkan penalaranmu.</p>
       <div class="row mt"><a class="btn" data-link href="${go}">${icon('play')} Mulai Belajar</a><a class="btn ghost" href="#fitur">Jelajahi Pembelajaran</a></div></div>
@@ -45,7 +45,10 @@ KB.route('/', async () => {
         ['users', '#fbecc6', '#7a5a07', 'LKPD kolaboratif', 'Satu lembar kerja kelompok dengan peran Pencatat, Pemeriksa, Penyaji, dan Pengatur Waktu.'],
         ['present', '#fde0d9', '#9a3412', 'Galeri & presentasi', 'Hasil LKPD langsung tampil di galeri dan layar kelas. Kelompok lain wajib menanggapi.'],
         ['pen', '#DDF3EC', '#227a70', 'Penalaran individu', 'LKPD individu melatih lima indikator: menyajikan, menduga, menjustifikasi, memeriksa, menyimpulkan.'],
-        ['chart', '#DCEBFA', '#1e4f7a', 'Umpan balik guru', 'Guru memantau kelas, menilai dengan rubrik, dan memberi umpan balik tertulis.']
+        ['chart', '#DCEBFA', '#1e4f7a', 'Umpan balik guru', 'Guru memantau kelas, menilai dengan rubrik, dan memberi umpan balik tertulis.'],
+        ['flag', '#fbecc6', '#7a5a07', 'Lima fase PBL terlihat jelas', 'Penanda tahap di setiap halaman: orientasi, organisasi, penyelidikan, penyajian, dan evaluasi.'],
+        ['globe', '#fde0d9', '#9a3412', 'Studi kasus dari Medan', 'Paskibra, OSN Kota Medan, kantin sekolah, class meeting — latihan dengan konteks yang dikenal siswa.'],
+        ['key', '#DDF3EC', '#227a70', 'Kalkulator kombinatorika', 'Permutasi, kombinasi, unsur sama, siklis, dan pengulangan, lengkap dengan langkah dan pemeriksa klaim.']
       ].map(([i, bg, fg, h, b]) => `<div class="card hover-lift"><div class="ic" style="background:${bg};color:${fg}">${icon(i)}</div><h3>${h}</h3><p class="muted" style="margin:0">${b}</p></div>`).join('')}</div></section>
     <footer class="footer"><b>KOMBINARA</b> · Think Beyond Possibilities · Media pembelajaran Kombinatorika berbasis PBL · SMA Negeri 8 Medan · Kelas XII · 2026/2027</footer></div>`;
   $('#th').onclick = KB.toggleTheme;

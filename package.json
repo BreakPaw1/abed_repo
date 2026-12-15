@@ -1,10 +1,11 @@
 {
   "name": "kombinara",
   "version": "1.0.0",
-  "description": "KOMBINARA — media pembelajaran Kombinatorika berbasis PBL",
+  "description": "KOMBINARA \u2014 media pembelajaran Kombinatorika berbasis PBL",
   "main": "server/index.js",
   "scripts": {
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "reset-data": "node server/reset-data.js"
   },
   "author": "",
   "license": "ISC",

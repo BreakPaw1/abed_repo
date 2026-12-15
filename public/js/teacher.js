@@ -17,19 +17,12 @@ const NAV = KB.TNAV = () => [
 ];
 const shell = (t, h) => KB.shell(t, h, NAV());
 const mTabs = (base, m) => `<div class="steps-tabs">${[1, 2].map(x => `<a class="btn ${+m === x ? 'navy' : 'ghost'} sm" data-link href="${base}/${x}">Pertemuan ${x} · ${CONTENT[x].title}</a>`).join('')}</div>`;
-/* Sintaks pembelajaran — informasi pengelolaan khusus guru (siswa tidak melihat fase/durasi). `stu` = nama kegiatan yang tampil di halaman siswa. */
-const PHASES = [
-  { key: 'pendahuluan', no: 0, label: 'Pendahuluan', short: 'Pendahuluan', minutes: 10, stu: 'Sapa & Pemantik' },
-  { key: 'orientasi', no: 1, label: 'Fase 1 · Orientasi pada Masalah', short: 'Orientasi', minutes: 6, stu: 'Memahami Masalah' },
-  { key: 'organisasi', no: 2, label: 'Fase 2 · Mengorganisasi Belajar', short: 'Organisasi', minutes: 4, stu: 'Kelompok & Dugaan' },
-  { key: 'investigasi', no: 3, label: 'Fase 3 · Penyelidikan Kelompok', short: 'Investigasi', minutes: 30, stu: 'Lembar Kerja Kelompok' },
-  { key: 'presentasi', no: 4, label: 'Fase 4 · Menyajikan Hasil Karya', short: 'Presentasi', minutes: 12, stu: 'Galeri & Tanggapan' },
-  { key: 'evaluasi', no: 5, label: 'Fase 5 · Analisis & Evaluasi', short: 'Evaluasi', minutes: 20, stu: 'Konsep & LKPD Individu' },
-  { key: 'penutup', no: 6, label: 'Penutup', short: 'Penutup', minutes: 8, stu: 'Kesimpulan & Refleksi' }
-];
-const ST = { locked: { en: 'Locked', id: 'Terkunci', cls: '' }, active: { en: 'Active', id: 'Berlangsung', cls: 'ok' }, completed: { en: 'Completed', id: 'Selesai', cls: 'info' } };
+/* Sintaks PBL — sumber tunggal window.PBL (pbl.js) sehingga nama fase, urutan, dan alokasi waktu sama di halaman guru, halaman siswa, dan Modul Ajar. `stu` = nama kegiatan di halaman siswa. */
+const PHASES = PBL.map(p => ({ key: p.key, no: p.no, label: p.phase, short: p.short || p.phase, minutes: p.minutes, stu: p.name }));
+const ST = { locked: { id: 'Terkunci', cls: '' }, active: { id: 'Sedang berlangsung', cls: 'ok' }, completed: { id: 'Selesai', cls: 'info' } };
 const curName = m => m.current ? PHASES.find(p => p.key === m.current).label : 'Belum ada aktivitas aktif';
-const KINDS = { pemantik: 'Pemantik', orientation: 'Langkah 1–2', group_orient: 'Dugaan kelompok', group_lkpd: 'LKPD kelompok', individual: 'LKPD individu', conclusion: 'Kesimpulan', reflection: 'Refleksi', quiz: 'Kuis' };
+const KINDS = { pemantik: 'Pertanyaan pemantik', orientation: 'Langkah 1–2 (individu)', group_orient: 'Dugaan kelompok', group_lkpd: 'LKPD kelompok', individual: 'LKPD individu', conclusion: 'Kesimpulan', reflection: 'Refleksi', quiz: 'Kuis latihan' };
+const KIND_PHASE = { pemantik: 'Pendahuluan', orientation: 'Fase 1', group_orient: 'Fase 2', group_lkpd: 'Fase 3', individual: 'Fase 5', conclusion: 'Penutup', reflection: 'Penutup', quiz: 'Penutup' };
 
 /* kendali manual: kegiatan yang menjadi ukuran progres tiap aktivitas */
 const ACT_KINDS = {
@@ -63,12 +56,12 @@ function controlPanel(d) {
       <button class="btn ghost sm" data-reset>${icon('lock')} Kunci semua</button></div></div>
     <div class="act-list">${PHASES.map((p, i) => { const st = acts[p.key];
       return `<div class="act-row s-${st}"><span class="ar-n">${i + 1}</span>
-        <div class="ar-main"><b>${esc(p.label)}</b><small class="muted">Siswa melihat: ${esc(p.stu)} · panduan ±${p.minutes} menit</small>${st !== 'locked' ? miniBar(progressOf(p.key, d)) : ''}</div>
-        <span class="pill ${ST[st].cls}">${ST[st].en} · ${ST[st].id}</span>
+        <div class="ar-main"><b>${esc(p.label)}</b><small class="muted">Halaman siswa: ${esc(p.stu)} · alokasi ${p.minutes} menit</small>${st !== 'locked' ? miniBar(progressOf(p.key, d)) : ''}</div>
+        <span class="pill ${ST[st].cls}">${ST[st].id}</span>
         <div class="ar-btns">${st === 'locked' ? `<button class="btn sm" data-st="active" data-slug="${p.key}">${icon('unlock')} Buka</button>`
           : st === 'active' ? `<button class="btn sm ghost" data-st="completed" data-slug="${p.key}">Selesaikan</button>`
           : `<button class="btn sm ghost" data-st="active" data-slug="${p.key}">${icon('rotate')} Buka kembali</button><button class="btn sm ghost" data-st="locked" data-slug="${p.key}">Kunci</button>`}</div></div>`; }).join('')}</div>
-    <small class="muted">Kendali sepenuhnya di tangan guru: siswa hanya dapat mengakses aktivitas berstatus Active (dan melihat yang Completed). Tidak ada perpindahan otomatis berdasarkan waktu.</small>`;
+    <small class="muted">Kendali sepenuhnya di tangan guru: siswa hanya dapat mengerjakan tahap yang <b>Sedang berlangsung</b> dan melihat kembali tahap yang <b>Selesai</b>. Tahap tidak berpindah otomatis berdasarkan waktu; alokasi waktu hanya panduan (Pendahuluan 10, Inti 70, Penutup 10 menit).</small>`;
 }
 function bindControl(root, m, d, refresh) {
   const run = async (fn, msg) => { try { await fn(); if (msg) KB.toast(msg); } catch (e) { KB.toast(e.message, true); } refresh(); };
@@ -94,16 +87,19 @@ KB.route('/teacher', async () => {
   shell('Dasbor Guru', '<div class="spinner"></div>');
   const o = await KB.get('/api/t/overview');
   const cnt = (m, kind, st) => o.meetings[m].counts.filter(c => c.kind === kind && (!st || st.includes(c.status))).reduce((a, c) => a + c.n, 0);
-  const c = shell('Dasbor Guru', `<span class="eyebrow">KOMBINARA · Guru</span><h1>Selamat datang, ${esc(KB.me.name)}</h1>
+  const sumK = (kind) => [1, 2].map(m => cnt(m, kind, ['submitted', 'reviewed']));
+  const c = shell('Dasbor Guru', `<span class="eyebrow">Dasbor Guru · KOMBINARA</span><h1>Selamat datang, ${esc(KB.me.name)}</h1>
+    <p class="muted" style="max-width:75ch;margin-top:-.2rem">Ringkasan kelas Kombinatorika berbasis PBL. Buka <b>Kendali Kelas</b> untuk membuka tahap PBL satu per satu, lalu nilai LKPD di <b>Jawaban & Penilaian</b>.</p>
     <div class="grid g4 mt">
       <div class="card stat"><b>${o.students}</b><span>Siswa terdaftar</span></div>
       <div class="card stat"><b>${o.groups}</b><span>Kelompok</span></div>
-      <div class="card stat"><b>${cnt(1, 'group_lkpd', ['submitted', 'reviewed'])}/${o.groups}</b><span>LKPD-K1 dikumpulkan</span></div>
-      <div class="card stat"><b>${cnt(1, 'individual', ['submitted', 'reviewed'])}/${o.students}</b><span>LKPD-I1 dikumpulkan</span></div></div>
+      <div class="card stat"><b>${sumK('group_lkpd')[0]} / ${sumK('group_lkpd')[1]}</b><span>LKPD Kelompok dikumpulkan (P1 / P2)</span></div>
+      <div class="card stat"><b>${sumK('individual')[0]} / ${sumK('individual')[1]}</b><span>LKPD Individu dikumpulkan (P1 / P2)</span></div></div>
     <div class="grid g2 mt">${[1, 2].map(m => `<div class="card"><div class="row spread"><h3 style="margin:0">Pertemuan ${m} · ${CONTENT[m].title}</h3><span class="pill info">${esc(curName(o.meetings[m]))}</span></div>
-      <table class="t mt">${Object.entries(KINDS).map(([k, l]) => `<tr><td>${l}</td><td style="text-align:right"><b>${cnt(m, k, ['submitted', 'reviewed'])}</b> <small class="muted">dikumpulkan</small> · ${cnt(m, k, ['saved'])} <small class="muted">tersimpan</small></td></tr>`).join('')}</table>
+      <table class="t mt"><tr><th>Kegiatan</th><th>Tahap PBL</th><th style="text-align:right">Dikumpulkan · tersimpan</th></tr>${Object.entries(KINDS).map(([k, l]) => `<tr><td>${l}</td><td><small class="muted">${esc(KIND_PHASE[k])}</small></td><td style="text-align:right"><b>${cnt(m, k, ['submitted', 'reviewed'])}</b> · ${cnt(m, k, ['saved'])}</td></tr>`).join('')}</table>
       <p class="muted" style="font-size:.85rem">${o.meetings[m].assigned} siswa sudah masuk kelompok.</p>
-      <a class="btn" data-link href="/teacher/kelas/${m}">${icon('play')} Kendali kelas</a></div>`).join('')}</div>
+      <a class="btn" data-link href="/teacher/kelas/${m}">${icon('play')} Kendali Kelas P${m}</a></div>`).join('')}</div>
+    <div class="card mt"><h3>${icon('flag')} Alur PBL dan alokasi waktu (2 × 45 menit)</h3><ol class="pbl-flow">${PBL.map(p => `<li><span class="pf-n">${KB.pblMark(p)}</span><div><b>${esc(p.phase)}</b> · ${p.minutes} menit<br><small class="muted">Halaman siswa: ${esc(p.name)} — ${esc(p.student)}</small></div></li>`).join('')}</ol></div>
     ${!o.students ? `<div class="callout yellow mt"><b>Mulai di sini:</b> tambahkan siswa di menu <a data-link href="/teacher/siswa">Siswa</a>, lalu bentuk kelompok di <a data-link href="/teacher/kelompok/1">Kelompok & Peran</a>.</div>` : ''}
     <div class="card mt"><h3>${icon('bell')} Pengumuman kelas</h3><form id="an" class="row" style="align-items:flex-end"><div style="flex:1;min-width:220px"><label class="f" for="at">Pengumuman baru</label><input id="at" type="text" required placeholder="mis. Siapkan perangkat dan buka Pertemuan 1."></div><button class="btn">Kirim</button></form>
       ${o.announcements.map(a => `<div class="resp row spread"><div>${esc(a.text)}<br><small>${KB.fmtTime(a.created_at)}</small></div><button class="btn ghost sm" data-del="${a.id}">Hapus</button></div>`).join('')}</div>`);

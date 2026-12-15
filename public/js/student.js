@@ -10,12 +10,14 @@ const NAV = () => [
   { href: '/student/m/2', label: 'P2 · Kombinasi', icon: 'book' },
   { h: 'Lainnya' },
   { href: '/student/hasil', label: 'Hasil Belajar', icon: 'chart' },
+  { href: '/student/studi-kasus', label: 'Studi Kasus Kontekstual', icon: 'globe' },
+  { href: '/student/kalkulator', label: 'Kalkulator Kombinatorika', icon: 'key' },
   { href: '/student/petunjuk', label: 'Petunjuk Penggunaan', icon: 'bulb' },
   { href: '/student/akun', label: 'Akun', icon: 'key' }
 ];
 const shell = (t, h) => KB.shell(t, h, NAV());
 
-/* Aktivitas yang dibuka guru (nama netral — tanpa istilah fase/sintaks). Urutan = urutan kendali guru. */
+/* Aktivitas yang dibuka guru. Revisi: setiap aktivitas kini memperlihatkan fase PBL-nya (window.PBL di pbl.js). Urutan = urutan kendali guru. */
 const ACTIVITIES = [
   { slug: 'pendahuluan', title: 'Sapa & Pemantik', desc: 'Sapaan, pertanyaan pemantik, dan tujuan belajar', icon: 'sparkle', color: 'teal' },
   { slug: 'orientasi', title: 'Memahami Masalah', desc: 'Baca masalah, tuliskan pemahaman dan dugaanmu', icon: 'bulb', color: 'yellow' },
@@ -25,6 +27,7 @@ const ACTIVITIES = [
   { slug: 'evaluasi', title: 'Konsep & LKPD Individu', desc: 'Perkuat konsep, lalu kerjakan LKPD individu', icon: 'check', color: 'green' },
   { slug: 'penutup', title: 'Kesimpulan & Refleksi', desc: 'Simpulkan, refleksi, dan latihan kuis', icon: 'flag', color: 'pink' }
 ];
+ACTIVITIES.forEach(a => { a.pbl = PBL_BY[a.slug]; });
 const ACT = Object.fromEntries(ACTIVITIES.map(a => [a.slug, a]));
 // kegiatan yang dikerjakan siswa (untuk progres); act = aktivitas pemiliknya
 const ACTS = [
@@ -90,12 +93,27 @@ async function gate(m, slug, title) {
 }
 const closedBanner = (mt, slug, extra = '') => mt.acts[slug] === 'completed'
   ? `<div class="callout coral" style="margin-bottom:1rem"><b>Kegiatan ini sudah ditutup guru.</b> Kamu masih dapat melihat jawabanmu, tetapi tidak dapat mengubahnya.${extra}</div>` : '';
+/* Stepper fase PBL (revisi butir 5 validator media): semua tahap selalu tampil dengan urutan dan nama yang sama
+   seperti di halaman guru; status Terkunci / Sedang berlangsung / Selesai; tahap yang terkunci tidak dapat diklik. */
+const pblStepper = (m, slug, mt) => {
+  const done = ACTIVITIES.filter(a => mt.acts[a.slug] === 'completed').length;
+  const pct = Math.round(done / ACTIVITIES.length * 100);
+  return `<nav class="pbl-stepper" aria-label="Tahapan Problem Based Learning Pertemuan ${m}">
+    <div class="ps-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${done} dari ${ACTIVITIES.length} tahap selesai"><i style="width:${pct}%"></i></div>
+    <ol>${ACTIVITIES.map((a, i) => { const st = mt.acts[a.slug] || 'locked', here = a.slug === slug;
+      const inner = `<span class="ps-n">${st === 'completed' ? '✓' : st === 'locked' ? icon('lock') : KB.pblMark(a.pbl)}</span><span class="ps-t"><b>${a.pbl.no >= 1 && a.pbl.no <= 5 ? 'Fase ' + a.pbl.no + ' · ' : ''}${esc(a.pbl.short || a.pbl.phase)}</b><small>${esc(a.title)}</small></span>`;
+      return `<li class="ps-${st} ${here ? 'here' : ''}">${st === 'locked' ? `<span class="ps-step" aria-disabled="true" title="${PBL_STATUS.locked}">${inner}</span>`
+        : `<a class="ps-step" data-link href="${pagePath(m, a.slug)}" ${here ? 'aria-current="step"' : ''} title="${esc(a.pbl.phase)} · ${PBL_STATUS[st]}">${inner}</a>`}</li>`; }).join('')}</ol>${(() => { const i = ACTIVITIES.findIndex(a => a.slug === slug), pv = ACTIVITIES[i - 1], nx = ACTIVITIES[i + 1];
+      const ok = a => a && (mt.acts[a.slug] || 'locked') !== 'locked';
+      return `<div class="step-nav">${ok(pv) ? `<a class="btn ghost sm" data-link href="${pagePath(m, pv.slug)}">← ${esc(pv.title)}</a>` : `<span class="btn ghost sm" aria-disabled="true" style="opacity:.45">← ${pv ? 'Tahap sebelumnya terkunci' : 'Awal pertemuan'}</span>`}
+        ${ok(nx) ? `<a class="btn sm" data-link href="${pagePath(m, nx.slug)}">${esc(nx.title)} →</a>` : `<span class="btn ghost sm" aria-disabled="true" style="opacity:.6" title="Tahap berikutnya dibuka oleh guru">${nx ? 'Tunggu guru membuka: ' + esc(nx.title) : 'Tahap terakhir'} ${nx ? '🔒' : ''}</span>`}</div>`; })()}<div class="ps-cur">${(() => { const p = ACT[slug].pbl; return (p.no >= 1 && p.no <= 5 ? 'Fase ' + p.no + ' · ' : '') + esc(p.short || p.phase) + ' — ' + esc(ACT[slug].title); })()}</div></nav>`;
+};
 const actHeader = (m, slug, mt) => {
   const a = ACT[slug], st = STATUS[mt.acts[slug]] || ['', ''];
-  return `<div class="act-head c-${a.color}"><div class="ah-ic">${icon(a.icon)}</div>
-    <div style="flex:1;min-width:0"><span class="eyebrow">Pertemuan ${m} · ${CONTENT[m].title}</span><h1>${esc(a.title)}</h1><p class="muted" style="margin:0">${esc(a.desc)}</p></div>
-    <span class="pill ${st[0]}">${st[1]}</span></div>
-    ${openedActs(mt).length > 1 ? `<nav class="chips-nav" aria-label="Kegiatan yang sudah dibuka">${openedActs(mt).map(x => `<a data-link href="${pagePath(m, x.slug)}" class="cn c-${x.color} ${x.slug === slug ? 'on' : ''}">${icon(x.icon)}<span>${esc(x.title)}</span><i class="dot ${mt.acts[x.slug]}"></i></a>`).join('')}</nav>` : ''}`;
+  return `${pblStepper(m, slug, mt)}<div class="act-head c-${a.color}"><div class="ah-ic">${icon(a.icon)}</div>
+    <div style="flex:1;min-width:0"><span class="eyebrow">Pertemuan ${m} · ${CONTENT[m].title} · ${esc(a.pbl.phase)}</span><h1>${esc(a.title)}</h1><p class="muted" style="margin:0">${esc(a.desc)}</p>
+    <p class="pbl-goal"><b>Tujuan tahap ini:</b> ${esc(a.pbl.goal)} <b>Yang kamu lakukan:</b> ${esc(a.pbl.student)}</p></div>
+    <span class="pill ${st[0]}">${st[1]}</span></div>`;
 };
 const waitNote = () => '<div class="callout mint wait-note">' + icon('hourglass') + '<div>Jawabanmu sudah dikumpulkan. Tunggu arahan guru untuk kegiatan berikutnya.</div></div>';
 
@@ -157,7 +175,10 @@ KB.route('/student/m/:m', async ({ m }) => {
     <div class="mh-text"><span class="eyebrow">Pertemuan ${m}</span><h1>${CONTENT[m].title}</h1>
       <p>Kombinatorika · Kelas ${esc(KB.me.class_name || 'XII')}</p>
       <a class="btn big light" data-link href="/student/m/${m}/kelas">${icon('rocket')} Mulai Kelas</a></div>
-    <div class="mh-art">${meetingArt(m)}</div></section>`);
+    <div class="mh-art">${meetingArt(m)}</div></section>
+    <div class="card mt"><h3>${icon('flag')} Alur belajar hari ini: Problem Based Learning</h3>
+    <p class="muted">Guru membuka tahap satu per satu. Kamu selalu dapat melihat posisimu pada penanda tahap di bagian atas setiap halaman.</p>
+    <ol class="pbl-flow">${PBL.map(p => `<li><span class="pf-n">${KB.pblMark(p)}</span><div><b>${esc(p.phase)}</b> — ${esc(p.name)}<br><small class="muted">${esc(p.student)} (±${p.minutes} menit)</small></div></li>`).join('')}</ol></div>`);
 });
 
 /* ───────── Masuk kelas: mengikuti aktivitas yang sedang dibuka guru ───────── */
@@ -538,9 +559,49 @@ KB.route('/student/hasil', async () => {
     }).join('')}`);
 });
 
+/* ───────── Studi kasus kontekstual (revisi butir 5: studi kasus tidak lagi umum) ───────── */
+KB.route('/student/studi-kasus', async () => {
+  let f = 'all';
+  const c = shell('Studi Kasus Kontekstual', `<h1>Studi Kasus Kontekstual</h1>
+    <p class="muted" style="max-width:75ch">Masalah dari kegiatan sekolah dan kota Medan. Untuk setiap kasus: lakukan <b>uji tukar</b> dulu (apakah hasilnya berubah jika dua orang/objek bertukar?), tentukan permutasi atau kombinasi, tulis jawabanmu, lalu buka langkah penyelesaian. Latihan ini tidak dinilai.</p>
+    <div class="row" id="flt">${[['all', 'Semua'], ['1', 'Pertemuan 1 · Permutasi'], ['2', 'Pertemuan 2 · Kombinasi']].map(([k, t]) => `<button class="choice ${k === f ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</div>
+    <div id="cases" class="grid g2 mt"></div>`);
+  const draw = () => {
+    $('#cases', c).innerHTML = CASES.filter(x => f === 'all' || String(x.meet) === f).map(x => `<article class="card case" data-id="${x.id}">
+      <div class="row spread"><span class="eyebrow">${esc(x.place)}</span><span class="pill ${x.meet === 1 ? 'info' : 'ok'}">P${x.meet}</span></div>
+      <h3>${esc(x.title)}</h3><p>${esc(x.text)}</p><p><b>${esc(x.ask)}</b></p>
+      <div class="callout yellow"><b>Uji tukar:</b> ${esc(x.swap)}</div>
+      <div class="choice-row mt" data-q="${x.id}">${x.type === 'PC' ? '' : `<span class="muted" style="font-size:.85rem">Urutan penting?</span> <button class="choice" data-a="P">Ya → permutasi</button><button class="choice" data-a="C">Tidak → kombinasi</button>`}</div>
+      <div class="fb"></div>
+      <label class="f mt">Jawabanmu</label><textarea placeholder="Tulis cara dan alasanmu…"></textarea>
+      <details class="mt"><summary style="cursor:pointer;font-weight:700">Buka langkah penyelesaian</summary><ol class="mt">${x.steps.map(t => `<li>${t}</li>`).join('')}</ol></details></article>`).join('');
+    $$('[data-q] .choice', c).forEach(b => b.onclick = () => {
+      const card = b.closest('.case'), x = CASES.find(k => k.id === card.dataset.id), ok = b.dataset.a === x.type;
+      $$('.choice', b.parentNode).forEach(y => y.classList.toggle('on', y === b));
+      $('.fb', card).innerHTML = `<div class="callout ${ok ? 'mint' : 'coral'} mt">${ok ? 'Tepat.' : 'Coba lakukan uji tukar sekali lagi.'}</div>`;
+    });
+    KB.math(c);
+  };
+  $$('[data-f]', c).forEach(b => b.onclick = () => { f = b.dataset.f; $$('[data-f]', c).forEach(y => y.classList.toggle('on', y === b)); draw(); });
+  draw();
+});
+
+/* ───────── Kalkulator kombinatorika: terbuka setelah konsep dinamai guru (Fase 5) agar rumus tetap ditemukan sendiri ───────── */
+KB.route('/student/kalkulator', async () => {
+  shell('Kalkulator Kombinatorika', '<div class="spinner"></div>');
+  const ov = await overview();
+  const open = [1, 2].some(m => ov.meetings[m].acts.evaluasi !== 'locked');
+  const c = shell('Kalkulator Kombinatorika', `<h1>Kalkulator Kombinatorika</h1>
+    ${open ? `<p class="muted" style="max-width:75ch">Gunakan untuk memeriksa hitunganmu, bukan menggantikan penalaran. Setiap hasil disertai langkah dan alasan; fitur <b>Periksa klaim</b> menunjukkan letak kekeliruan yang sering terjadi.</p><div id="tool" style="max-width:860px"></div>`
+      : `<div class="card"><div class="empty">${icon('lock')}<p>Kalkulator terbuka setelah guru membuka <b>Fase 5 · Konsep & LKPD Individu</b>. Sebelum itu, temukan polanya sendiri bersama kelompokmu dengan simulator dan diagram pohon.</p></div></div>`}`);
+  if (open) KB.mountTool($('#tool', c), 'calc');
+});
+
 /* ───────── Petunjuk & akun ───────── */
 KB.route('/student/petunjuk', async () => shell('Petunjuk Penggunaan', `<h1>Petunjuk Penggunaan</h1>
   <div class="grid g2">${[
+    ['Tahapan PBL', 'Pembelajaran mengikuti lima fase PBL: orientasi pada masalah, mengorganisasi belajar, penyelidikan kelompok, menyajikan hasil karya, serta menganalisis dan mengevaluasi. Penanda tahap di atas setiap halaman menunjukkan fase yang sedang berlangsung.'],
+    ['Studi kasus & kalkulator', 'Menu <b>Studi Kasus Kontekstual</b> berisi masalah dari lingkungan sekolah dan kota Medan untuk latihan mandiri. <b>Kalkulator Kombinatorika</b> terbuka setelah guru membahas konsep (Fase 5).'],
     ['Ikuti arahan guru', 'Guru membuka kegiatan satu per satu. Saat guru membuka kegiatan baru, halamanmu berpindah otomatis. Kegiatan yang sudah ditutup guru tetap dapat kamu lihat.'],
     ['Simpan dan kumpulkan', 'Tekan <b>Simpan</b> untuk menyimpan sementara (jawaban juga tersimpan otomatis). Tekan <b>Kumpulkan</b> bila sudah yakin — jawaban akan terkunci.'],
     ['LKPD kelompok', 'Hanya <b>Pencatat</b> yang menulis jawaban kelompok. Anggota lain melihat jawaban yang sama secara otomatis dan berdiskusi.'],
